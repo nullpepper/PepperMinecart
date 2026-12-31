@@ -13,6 +13,7 @@ import ltd.pepper.pepperminecart.config.PluginConfig;
 import ltd.pepper.pepperminecart.cooldown.InteractionCooldown;
 import ltd.pepper.pepperminecart.protection.BukkitEventProtection;
 import ltd.pepper.pepperminecart.type.CartType;
+import ltd.pepper.pepperminecart.type.DispenserCart;
 import ltd.pepper.pepperminecart.type.ManagedCart;
 import ltd.pepper.pepperminecart.type.PlainBlockCart;
 import org.bukkit.GameMode;
@@ -45,10 +46,8 @@ public final class CartManager {
     private final Map<NamespacedKey, CartType> typesById = new HashMap<>();
     private final Map<Material, CartType> typesByBlock = new HashMap<>();
 
-    /** Bukkit 会在一次交互中同步派发保护、关界面和生成物品等事件。 */
+    /** Bukkit 会在一次交互中同步派发保护、关界面等事件，防止同一辆车嵌套重入。 */
     private final Set<UUID> interacting = new HashSet<>();
-    /** 交付物品的生成事件可能移除矿车；此时不能再由销毁路径掉落一次。 */
-    private final Set<UUID> delivering = new HashSet<>();
     private @Nullable BukkitTask tickTask;
 
     public CartManager(Plugin plugin, PluginConfig config, CartMenus menus, BukkitEventProtection protection,
@@ -118,7 +117,7 @@ public final class CartManager {
     /** 同一辆车的同步嵌套点击不能重复扣除或交付，其他矿车不受影响。 */
     boolean interact(Player player, Minecart minecart) {
         UUID id = minecart.getUniqueId();
-        if (!minecart.isValid() || delivering.contains(id) || !interacting.add(id)) {
+        if (!minecart.isValid() || !interacting.add(id)) {
             return true;
         }
         try {
@@ -282,16 +281,27 @@ public final class CartManager {
             player.sendMessage("矿车上有人乘坐，无法取下");
             return true;
         }
+        ItemStack preview = cart.blockItem();
+        if (preview != null && !preview.isEmpty() && !ItemDelivery.canFit(player.getInventory(), preview)) {
+            player.sendMessage("背包已满，无法取下");
+            return true;
+        }
         if (protection.denyTakeOff(player, target.location(), minecart, target.material())
                 || !target.canStillTakeOff(this, cart)
                 || !cooldown.tryUse(player)) {
             return true;
         }
 
-        // 关闭界面会同步执行写回回调，写回后再确认矿车与容器仍满足取下条件。
+        // 关闭界面会同步执行写回回调，写回后再确认矿车、容器与背包空间仍满足取下条件。
         if (menus.closeAll(minecart) && (!target.canStillTakeOff(this, cart) || !cart.type().canTakeOff(cart, player))) {
             return true;
         }
+        ItemStack currentBlock = cart.blockItem();
+        if (currentBlock != null && !currentBlock.isEmpty() && !ItemDelivery.canFit(player.getInventory(), currentBlock)) {
+            player.sendMessage("背包已满，无法取下");
+            return true;
+        }
+
         ItemStack block;
         try {
             block = cart.type().takeOff(cart);
@@ -300,43 +310,16 @@ public final class CartManager {
             player.sendMessage("取下矿车方块时出错，矿车保持原样");
             return true;
         }
-        if (block == null || block.isEmpty()) {
+        if (block == null || block.isEmpty() || !cart.minecart().isValid()) {
             if (cart.minecart().isValid()) {
                 plugin.getLogger().warning("矿车 " + minecart.getUniqueId() + " 没有可取下的方块物品（数据损坏？），已保持原样");
             }
             return true;
         }
 
-        Minecart destination = cart.minecart();
-        if (!destination.isValid()) {
-            return true;
-        }
-        Location location = destination.getLocation();
-        ItemStack undelivered;
-        delivering.add(destination.getUniqueId());
-        try {
-            undelivered = ItemDelivery.deliver(player, block, plugin.getLogger(), destination.getUniqueId());
-        } finally {
-            delivering.remove(destination.getUniqueId());
-        }
-        if (undelivered != null) {
-            if (!destination.isValid()) {
-                plugin.getLogger().warning("交付失败且矿车 " + destination.getUniqueId() + " 已被移除，无法放回 " + undelivered);
-                return true;
-            }
-            if (CartData.isManaged(destination)) {
-                CartData.setBlockItem(destination, undelivered);
-            } else {
-                CartData.write(destination, cart.type().id(), undelivered);
-            }
-            if (undelivered.getType().isBlock()) {
-                cart.showBlock(undelivered);
-                if (destination != minecart && destination instanceof RideableMinecart && !showsBlock(destination)) {
-                    new ManagedCartImpl(this, destination, defaultType).showBlock(undelivered);
-                }
-            }
-            plugin.getLogger().warning("矿车 " + destination.getUniqueId() + " 交付失败，未交付的部分已放回矿车");
-            player.sendMessage("交付矿车方块失败，未交付的物品已放回矿车");
+        Location location = cart.minecart().getLocation();
+        if (!ItemDelivery.giveToInventory(player, block)) {
+            player.sendMessage("背包已满，无法取下");
             return true;
         }
         cart.removeBlock();
@@ -354,8 +337,7 @@ public final class CartManager {
             return;
         }
         menus.closeAll(minecart);
-        if (cause == EntityRemoveEvent.Cause.UNLOAD || cause == EntityRemoveEvent.Cause.PLAYER_QUIT
-                || delivering.contains(minecart.getUniqueId())) {
+        if (cause == EntityRemoveEvent.Cause.UNLOAD || cause == EntityRemoveEvent.Cause.PLAYER_QUIT) {
             return;
         }
         cart.type().onDestroyed(cart, cause);
@@ -395,6 +377,9 @@ public final class CartManager {
     }
 
     void onMove(Minecart minecart) {
+        if (!DispenserCart.ID.equals(CartData.type(minecart))) {
+            return;
+        }
         ManagedCartImpl cart = find(minecart);
         if (cart != null) {
             cart.type().onMove(cart);

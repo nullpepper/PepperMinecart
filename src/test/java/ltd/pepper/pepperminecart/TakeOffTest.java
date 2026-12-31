@@ -6,12 +6,10 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.util.concurrent.atomic.AtomicBoolean;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.entity.Minecart;
 import org.bukkit.entity.minecart.RideableMinecart;
-import org.bukkit.event.entity.ItemSpawnEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
 import org.junit.jupiter.api.Test;
@@ -21,7 +19,7 @@ import org.mockbukkit.mockbukkit.entity.PlayerMock;
 class TakeOffTest extends CartTestSupport {
 
     @Test
-    void inventoryModeHandsTheBlockBack() {
+    void takeOffHandsTheBlockBackIntoInventory() {
         PlayerMock player = newPlayer();
         Minecart cart = placeOnNewCart(player, new ItemStack(Material.GRINDSTONE, 3));
 
@@ -34,68 +32,31 @@ class TakeOffTest extends CartTestSupport {
     }
 
     @Test
-    void leftoversOfAFullInventoryLandAtThePlayersFeet() {
+    void fullInventoryRefusesTakeOffWithoutDropping() {
         PlayerMock player = newPlayer();
         Minecart cart = placeOnNewCart(player, Material.GRINDSTONE);
         fillInventory(player);
 
-        sneakRightClick(player, cart);
+        assertTrue(sneakRightClick(player, cart).isCancelled());
 
-        assertEquals(1, droppedItems(Material.GRINDSTONE).size(), "与原版 /give 一致：背包放不下就掉在玩家脚下");
-        assertNull(carts.getCart(cart));
-    }
-
-    @Test
-    void nestedClickDuringDeliveryCannotTakeTheSameBlockTwice() {
-        PlayerMock player = newPlayer();
-        PlayerMock other = newPlayer();
-        Minecart cart = placeOnNewCart(player, Material.STONE);
-        fillInventory(player);
-        AtomicBoolean nested = new AtomicBoolean();
-        listen(ItemSpawnEvent.class, event -> {
-            if (nested.compareAndSet(false, true)) {
-                sneakRightClick(other, cart);
-            }
-        });
-
-        sneakRightClick(player, cart);
-
-        assertTrue(nested.get());
-        assertEquals(1, droppedItems(Material.STONE).size());
-        assertEquals(0, countInInventory(other, Material.STONE));
-        assertNull(carts.getCart(cart));
-    }
-
-    @Test
-    void removingTheCartDuringDeliveryDoesNotDuplicateTheDrop() {
-        PlayerMock player = newPlayer();
-        Minecart cart = placeOnNewCart(player, Material.STONE);
-        fillInventory(player);
-        AtomicBoolean removed = new AtomicBoolean();
-        listen(ItemSpawnEvent.class, event -> {
-            if (removed.compareAndSet(false, true)) {
-                cart.remove();
-            }
-        });
-
-        sneakRightClick(player, cart);
-
-        assertFalse(cart.isValid());
-        assertEquals(1, droppedItems(Material.STONE).size());
-    }
-
-    @Test
-    void cancelledDeliveryFromAFullInventoryKeepsTheBlock() {
-        PlayerMock player = newPlayer();
-        Minecart cart = placeOnNewCart(player, Material.GRINDSTONE);
-        fillInventory(player);
-        cancelItemSpawns();
-
-        sneakRightClick(player, cart);
-
-        assertEquals(Material.GRINDSTONE, managed(cart).blockType(), "背包满了、掉落又被取消时也不能把方块弄丢");
+        assertEquals("背包已满，无法取下", player.nextMessage());
+        assertEquals(Material.GRINDSTONE, managed(cart).blockType(), "背包满时矿车保持原样");
         assertTrue(showsBlock(cart));
-        assertEquals(0, countInInventory(player, Material.GRINDSTONE));
+        assertTrue(droppedItems(Material.GRINDSTONE).isEmpty());
+    }
+
+    @Test
+    void fullInventoryStillAcceptsTakeOffWhenStackableSlotHasRoom() {
+        PlayerMock player = newPlayer();
+        Minecart cart = placeOnNewCart(player, Material.GRINDSTONE);
+        fillInventory(player);
+        player.getInventory().setItem(0, new ItemStack(Material.GRINDSTONE, 1));
+
+        assertTrue(sneakRightClick(player, cart).isCancelled());
+
+        assertEquals(2, countInInventory(player, Material.GRINDSTONE));
+        assertNull(carts.getCart(cart));
+        assertTrue(droppedItems(Material.GRINDSTONE).isEmpty());
     }
 
     @Test

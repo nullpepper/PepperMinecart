@@ -2,7 +2,9 @@ package ltd.pepper.pepperminecart.type;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -17,8 +19,9 @@ import org.bukkit.entity.minecart.StorageMinecart;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.BlockStateMeta;
 import org.junit.jupiter.api.Test;
+import org.mockbukkit.mockbukkit.entity.PlayerMock;
 
-/** 方块与原版矿车之间的内容搬运（端到端流程见 VanillaMinecartTest）。 */
+/** 方块与原版矿车之间的双向转换（端到端流程见 VanillaMinecartTest）。 */
 class VanillaMinecartCartTest extends TypeTestSupport {
 
     private final VanillaMinecartCart type = new VanillaMinecartCart(TestConfigs.defaults(), logger);
@@ -37,33 +40,31 @@ class VanillaMinecartCartTest extends TypeTestSupport {
     }
 
     @Test
-    void takingOffPacksTheContentsBackIntoTheChest() {
+    void nonEmptyChestMinecartRefusesTakeOff() {
+        PlayerMock player = server.addPlayer();
         InMemoryCart cart = new InMemoryCart(spawnCart(), type, new ItemStack(Material.CHEST));
-        type.onPlaced(cart, server.addPlayer());
+        type.onPlaced(cart, player);
         StorageMinecart chestMinecart = (StorageMinecart) cart.minecart();
         chestMinecart.getInventory().setItem(4, new ItemStack(Material.GOLD_INGOT, 7));
 
-        ItemStack chest = type.takeOff(cart);
-
-        assertEquals(7, count(BlockItems.contents(chest), Material.GOLD_INGOT));
-        assertTrue(chestMinecart.getInventory().isEmpty());
-        assertInstanceOf(RideableMinecart.class, cart.minecart());
+        assertFalse(type.canTakeOff(cart, player));
+        assertEquals("矿车内有物品，请先清空后再取下", player.nextMessage());
+        assertNull(type.takeOff(cart));
+        assertInstanceOf(StorageMinecart.class, cart.minecart());
     }
 
     @Test
-    void retryingOnAnAlreadyConvertedCartKeepsContentsAndDoesNotSpawnAnotherCart() {
-        StorageMinecart crafted = world.spawn(cartLocation(), StorageMinecart.class);
-        crafted.getInventory().setItem(2, new ItemStack(Material.DIAMOND, 3));
-        InMemoryCart cart = new InMemoryCart(crafted, type, null);
+    void emptyChestMinecartConvertsBackToRideableMinecart() {
+        PlayerMock player = server.addPlayer();
+        InMemoryCart cart = new InMemoryCart(spawnCart(), type, new ItemStack(Material.CHEST));
+        type.onPlaced(cart, player);
 
-        ItemStack firstAttempt = type.takeOff(cart);
-        Minecart restored = cart.minecart();
-        cart.setBlockItem(firstAttempt);
-        ItemStack retry = type.takeOff(cart);
+        assertTrue(type.canTakeOff(cart, player));
+        ItemStack chest = type.takeOff(cart);
 
-        assertEquals(restored, cart.minecart());
-        assertEquals(3, count(BlockItems.contents(retry), Material.DIAMOND));
-        assertEquals(new ItemStack(Material.DIAMOND, 3), BlockItems.contents(retry)[2]);
+        assertNotNull(chest);
+        assertEquals(Material.CHEST, chest.getType());
+        assertInstanceOf(RideableMinecart.class, cart.minecart());
     }
 
     @Test

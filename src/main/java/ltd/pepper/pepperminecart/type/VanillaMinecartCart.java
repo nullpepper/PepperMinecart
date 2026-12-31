@@ -25,8 +25,8 @@ import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * 原版特殊矿车双向转换：箱子、漏斗、熔炉、TNT、命令方块放上后变成对应原版矿车，
- * 取下时将内容或命令写回方块物品并还原为普通矿车。
+ * 原版特殊矿车双向转换：箱子、漏斗、熔炉、TNT、命令方块放上后变成对应原版矿车；
+ * 取下时与普通容器统一规则——带库存的箱子/漏斗矿车必须先清空才允许取下并还原为普通矿车。
  */
 public final class VanillaMinecartCart implements CartType {
 
@@ -83,23 +83,26 @@ public final class VanillaMinecartCart implements CartType {
     public void onPlaced(ManagedCart cart, Player player) {
         ItemStack block = cart.blockItem();
         Minecart minecart = cart.convertTo(MINECART_FOR_BLOCK.get(block.getType()));
-
-        ItemStack[] contents = BlockItems.contents(block);
-        Inventory inventory = minecart instanceof InventoryHolder holder ? holder.getInventory() : null;
         if (minecart instanceof CommandMinecart commandMinecart) {
             commandMinecart.setCommand(BlockItems.command(block));
         }
+        ItemStack[] contents = BlockItems.contents(block);
+        if (contents.length == 0) {
+            return;
+        }
+        Inventory inventory = minecart instanceof InventoryHolder holder ? holder.getInventory() : null;
         ItemStack[] remaining = contents.clone();
         for (int slot = 0; slot < remaining.length; slot++) {
             ItemStack content = remaining[slot];
-            if (content == null || content.isEmpty()) {
-                continue;
-            }
-            if (inventory != null && slot < inventory.getSize()) {
+            if (content != null && !content.isEmpty() && inventory != null && slot < inventory.getSize()) {
                 inventory.setItem(slot, content);
                 remaining[slot] = null;
             }
         }
+        dropOverflow(cart, block, remaining);
+    }
+
+    private void dropOverflow(ManagedCart cart, ItemStack block, ItemStack[] remaining) {
         cart.setBlockItem(BlockItems.withContents(block, remaining));
         boolean anyKept = false;
         for (int slot = 0; slot < remaining.length; slot++) {
@@ -107,15 +110,13 @@ public final class VanillaMinecartCart implements CartType {
             if (content == null || content.isEmpty()) {
                 continue;
             }
-            // 先扣减并落盘再掉落；掉落被取消或抛异常时保留在 remaining 中而不回滚整笔放置，
-            // 避免已经掉出的前几件物品与退款的完整容器重复（刷物）。
             remaining[slot] = null;
             cart.setBlockItem(BlockItems.withContents(block, remaining));
             boolean dropped = false;
             try {
                 dropped = cart.dropItem(content);
             } catch (RuntimeException e) {
-                logger.log(Level.WARNING, "原版矿车 " + minecart.getUniqueId() + " 放置时溢出物品掉落出错，已留在方块数据中", e);
+                logger.log(Level.WARNING, "原版矿车 " + cart.minecart().getUniqueId() + " 放置时溢出物品掉落出错，已留在方块数据中", e);
             }
             if (!dropped) {
                 remaining[slot] = content;
@@ -133,23 +134,31 @@ public final class VanillaMinecartCart implements CartType {
 
     @Override
     public boolean canTakeOff(ManagedCart cart, Player player) {
-        return config.vanillaCartPickupAllowed();
+        if (!config.vanillaCartPickupAllowed()) {
+            return false;
+        }
+        if (hasInventoryContents(cart.minecart())) {
+            player.sendMessage("矿车内有物品，请先清空后再取下");
+            return false;
+        }
+        return true;
     }
 
     @Override
     public @Nullable ItemStack takeOff(ManagedCart cart) {
-        ItemStack block = withCartState(cart);
+        if (hasInventoryContents(cart.minecart())) {
+            return null;
+        }
+        ItemStack block = cart.blockItem();
         if (block == null) {
             return null;
         }
-        Inventory oldInventory = cart.minecart() instanceof InventoryHolder holder ? holder.getInventory() : null;
+        if (cart.minecart() instanceof CommandMinecart command) {
+            block = BlockItems.withCommand(block, command.getCommand());
+        }
         if (!(cart.minecart() instanceof RideableMinecart)) {
             cart.convertTo(RideableMinecart.class);
         }
-        if (oldInventory != null) {
-            oldInventory.clear();
-        }
-        cart.setBlockItem(block);
         return block;
     }
 
@@ -172,42 +181,18 @@ public final class VanillaMinecartCart implements CartType {
             }
             holder.getInventory().clear();
         }
-        ItemStack block = withCartState(cart);
+        ItemStack block = cart.blockItem();
+        if (block != null && minecart instanceof CommandMinecart command) {
+            block = BlockItems.withCommand(block, command.getCommand());
+        }
         if (block != null && !cart.dropItem(block)) {
             logger.warning("矿车 " + minecart.getUniqueId() + " 被摧毁时方块掉落被取消，"
                     + block.getType() + " x" + block.getAmount() + " 已丢失");
         }
     }
 
-    private @Nullable ItemStack withCartState(ManagedCart cart) {
-        ItemStack block = cart.blockItem();
-        if (block == null) {
-            return null;
-        }
-        Minecart minecart = cart.minecart();
-        if (minecart instanceof InventoryHolder holder) {
-            block = BlockItems.withContents(block,
-                    mergeContents(BlockItems.contents(block), holder.getInventory().getContents()));
-        }
-        if (minecart instanceof CommandMinecart command) {
-            block = BlockItems.withCommand(block, command.getCommand());
-        }
-        return block;
-    }
-
-    private ItemStack[] mergeContents(ItemStack[] kept, ItemStack[] live) {
-        int size = Math.max(kept.length, live.length);
-        ItemStack[] merged = new ItemStack[size];
-        for (int slot = 0; slot < size; slot++) {
-            ItemStack fromCart = slot < live.length ? live[slot] : null;
-            ItemStack fromBlock = slot < kept.length ? kept[slot] : null;
-            boolean cartHas = fromCart != null && !fromCart.isEmpty();
-            merged[slot] = cartHas ? fromCart : fromBlock;
-            if (cartHas && fromBlock != null && !fromBlock.isEmpty() && !fromBlock.isSimilar(fromCart)) {
-                logger.warning("原版矿车取下时槽位 " + slot + " 两边都有东西，以矿车里的为准："
-                        + fromBlock.getType() + " ×" + fromBlock.getAmount());
-            }
-        }
-        return merged;
+    private static boolean hasInventoryContents(Minecart minecart) {
+        return minecart instanceof InventoryHolder holder
+                && !BlockItems.nonEmpty(holder.getInventory().getContents()).isEmpty();
     }
 }
