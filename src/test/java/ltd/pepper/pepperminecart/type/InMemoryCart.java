@@ -4,8 +4,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import ltd.pepper.pepperminecart.api.CartType;
-import ltd.pepper.pepperminecart.api.ManagedCart;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.entity.Minecart;
@@ -17,10 +15,7 @@ import org.bukkit.inventory.MenuType;
 import org.bukkit.inventory.view.builder.LocationInventoryViewBuilder;
 import org.jetbrains.annotations.Nullable;
 
-/**
- * 把方块物品放在内存里的 {@link ManagedCart}，用于单独测试某个矿车类型。
- * （MockBukkit 序列化物品时会丢掉容器内容，经过真实存储就无法检查内容。）
- */
+/** 把方块物品放在内存里的 {@link ManagedCart}，用于单独测试各内置矿车类型。 */
 final class InMemoryCart implements ManagedCart {
 
     private final CartType type;
@@ -29,8 +24,9 @@ final class InMemoryCart implements ManagedCart {
     private final Map<NamespacedKey, Long> cooldowns = new HashMap<>();
     final List<ItemStack> drops = new ArrayList<>();
     final List<Runnable> closeCallbacks = new ArrayList<>();
-    /** 还能成功掉落几次；0 表示之后的掉落全被取消（模拟领地/防掉落插件）。 */
     private int dropBudget = Integer.MAX_VALUE;
+    private int throwDropAt = -1;
+    private int dropAttempts;
 
     InMemoryCart(Minecart minecart, CartType type, @Nullable ItemStack block) {
         this.minecart = minecart;
@@ -38,7 +34,6 @@ final class InMemoryCart implements ManagedCart {
         this.block = block == null ? null : block.clone();
     }
 
-    /** 模拟所有打开的界面被关闭。 */
     void closeMenus() {
         List.copyOf(closeCallbacks).forEach(Runnable::run);
         closeCallbacks.clear();
@@ -77,6 +72,10 @@ final class InMemoryCart implements ManagedCart {
 
     @Override
     public boolean dropItem(ItemStack item) {
+        dropAttempts++;
+        if (throwDropAt > 0 && dropAttempts == throwDropAt) {
+            throw new IllegalStateException("drop boom");
+        }
         if (dropBudget <= 0) {
             return false;
         }
@@ -85,9 +84,12 @@ final class InMemoryCart implements ManagedCart {
         return true;
     }
 
-    /** 让前 {@code successfulDrops} 次掉落成功、之后的全部被取消。 */
     void failDropsAfter(int successfulDrops) {
         this.dropBudget = successfulDrops;
+    }
+
+    void throwOnDropAttempt(int attempt) {
+        this.throwDropAt = attempt;
     }
 
     @Override

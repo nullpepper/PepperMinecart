@@ -5,8 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
-import ltd.pepper.pepperminecart.api.ManagedCart;
-import ltd.pepper.pepperminecart.api.PepperMinecartAPI;
+import java.util.function.Consumer;
+import ltd.pepper.pepperminecart.cart.CartManager;
+import ltd.pepper.pepperminecart.type.ManagedCart;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.entity.Entity;
@@ -14,7 +15,9 @@ import org.bukkit.entity.Item;
 import org.bukkit.entity.Minecart;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.minecart.RideableMinecart;
+import org.bukkit.event.Event;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityRemoveEvent;
@@ -31,23 +34,19 @@ import org.mockbukkit.mockbukkit.ServerMock;
 import org.mockbukkit.mockbukkit.entity.PlayerMock;
 import org.mockbukkit.mockbukkit.world.WorldMock;
 
-/**
- * MockBukkit 集成测试的公共装配：真实加载插件，交互冷却为 0，关闭音效
- * （MockBukkit 没有实现方块的音效组）。矿车生成在 (0.5, 64, 0.5)，玩家站在两格外。
- */
 abstract class CartTestSupport {
 
     protected ServerMock server;
     protected PepperMinecartPlugin plugin;
     protected WorldMock world;
-    protected PepperMinecartAPI api;
+    protected CartManager carts;
 
     @BeforeEach
     void startServer() {
         server = MockBukkit.mock();
         plugin = MockBukkit.load(PepperMinecartPlugin.class);
         world = server.addSimpleWorld("carts");
-        api = server.getServicesManager().load(PepperMinecartAPI.class);
+        carts = plugin.carts();
         setConfig("interaction-cooldown-ms", 0);
         setConfig("sounds.place", false);
         setConfig("sounds.take-off", false);
@@ -58,7 +57,6 @@ abstract class CartTestSupport {
         MockBukkit.unmock();
     }
 
-    /** 等价于改 config.yml 后执行 /pm reload（跳过磁盘往返）。 */
     protected void setConfig(String path, Object value) {
         plugin.getConfig().set(path, value);
         plugin.pluginConfig().apply(plugin.getConfig().getValues(true));
@@ -78,6 +76,12 @@ abstract class CartTestSupport {
         return player;
     }
 
+    protected void fillInventory(Player player) {
+        for (int slot = 0; slot < player.getInventory().getSize(); slot++) {
+            player.getInventory().setItem(slot, new ItemStack(Material.DIRT, 64));
+        }
+    }
+
     protected PlayerInteractEntityEvent rightClick(Player player, Entity target) {
         PlayerInteractEntityEvent event = new PlayerInteractEntityEvent(player, target, EquipmentSlot.HAND);
         server.getPluginManager().callEvent(event);
@@ -91,7 +95,6 @@ abstract class CartTestSupport {
         return event;
     }
 
-    /** 让玩家手持 {@code block} 潜行右键一辆新矿车，返回放置后的矿车（原版特殊矿车会是新实体）。 */
     protected Minecart placeOnNewCart(PlayerMock player, ItemStack block) {
         RideableMinecart cart = spawnCart();
         player.getInventory().setItemInMainHand(block);
@@ -112,7 +115,7 @@ abstract class CartTestSupport {
     }
 
     protected ManagedCart managed(Minecart minecart) {
-        ManagedCart cart = api.getCart(minecart);
+        ManagedCart cart = carts.getCart(minecart);
         assertNotNull(cart, "矿车应载着方块");
         return cart;
     }
@@ -121,16 +124,20 @@ abstract class CartTestSupport {
         server.getPluginManager().callEvent(new EntityRemoveEvent(minecart, cause));
     }
 
-    /**
-     * 模拟领地/防掉落类插件：取消一切掉落物生成。
-     * MockBukkit 的 {@code WorldMock} 会照真实 Paper 的做法把被取消的掉落物实体丢弃，
-     * 因此 {@code World#dropItem} 的返回值仍非 null，只有 {@code Item#isValid()} 会变成 false。
-     */
+    protected <E extends Event> Runnable listen(Class<E> eventClass, Consumer<E> handler) {
+        Listener listener = new Listener() {};
+        server.getPluginManager().registerEvent(eventClass, listener, EventPriority.NORMAL, (ignored, event) -> {
+            if (eventClass.isInstance(event)) {
+                handler.accept(eventClass.cast(event));
+            }
+        }, plugin);
+        return () -> HandlerList.unregisterAll(listener);
+    }
+
     protected void cancelItemSpawns() {
         cancelItemSpawnsOf(null);
     }
 
-    /** 只取消某种材质的掉落物生成（null 表示全部），用来构造「掉了一半才被拦下」的场景。 */
     protected void cancelItemSpawnsOf(Material material) {
         server.getPluginManager().registerEvents(new Listener() {
             @EventHandler
@@ -142,13 +149,6 @@ abstract class CartTestSupport {
         }, MockBukkit.createMockPlugin("no-drops"));
     }
 
-    /**
-     * 模拟「生成被别的插件取消」：矿车实体照样进世界，但立刻被丢弃。
-     * 与真实 Paper 一致，被取消的生成同样会触发 {@link EntityRemoveEvent}，
-     * 所以这条路径能走通「摧毁 -> 掉落方块」的逻辑。
-     *
-     * @return 取消该拦截的句柄，用来模拟「后来那个插件不再拦了」
-     */
     protected Runnable cancelMinecartSpawns() {
         Listener listener = new Listener() {
             @EventHandler
@@ -162,7 +162,6 @@ abstract class CartTestSupport {
         return () -> HandlerList.unregisterAll(listener);
     }
 
-    /** 统计背包（不限于玩家背包，也可以是矿车、箱子里的库存）里某种物品的总数。 */
     protected int countInInventory(Inventory inventory, Material material) {
         int total = 0;
         for (ItemStack item : inventory.getContents()) {

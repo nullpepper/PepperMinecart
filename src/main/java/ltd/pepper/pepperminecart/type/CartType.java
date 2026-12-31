@@ -1,0 +1,63 @@
+package ltd.pepper.pepperminecart.type;
+
+import java.util.Set;
+import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
+import org.bukkit.block.data.BlockData;
+import org.bukkit.entity.Minecart;
+import org.bukkit.entity.Player;
+import org.bukkit.event.entity.EntityRemoveEvent;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.BlockDataMeta;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * 封闭的内置矿车类型集合：描述方块放到矿车上之后的行为。
+ */
+public sealed interface CartType
+        permits PlainBlockCart, WorkstationCart, AnvilCart, ContainerCart, VanillaMinecartCart {
+
+    NamespacedKey id();
+
+    Set<Material> blocks();
+
+    default void onPlaced(ManagedCart cart, Player player) {
+    }
+
+    default boolean onUse(ManagedCart cart, Player player) {
+        return false;
+    }
+
+    default boolean canTakeOff(ManagedCart cart, Player player) {
+        return true;
+    }
+
+    default @Nullable ItemStack takeOff(ManagedCart cart) {
+        return cart.blockItem();
+    }
+
+    default void onDestroyed(ManagedCart cart, EntityRemoveEvent.Cause cause) {
+        ItemStack block = cart.blockItem();
+        if (block != null && !block.isEmpty()) {
+            cart.dropItem(block);
+        }
+    }
+
+    default void onMove(ManagedCart cart) {
+    }
+
+    default @Nullable BlockData displayBlock(ItemStack blockItem) {
+        Material material = blockItem.getType();
+        if (!material.isBlock()) {
+            return null;
+        }
+        if (blockItem.getItemMeta() instanceof BlockDataMeta meta && meta.hasBlockData()) {
+            return meta.getBlockData(material);
+        }
+        return material.createBlockData();
+    }
+
+    default @Nullable ItemStack nativeBlock(Minecart minecart) {
+        return null;
+    }
+}

@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -31,6 +32,17 @@ class BuildArtifactContractTest {
         assertTrue(Files.exists(fat), "shadowJar 应使用 -all 分类器，避免与瘦包同名互相覆盖: " + fat);
         assertTrue(containsRelocatedBstats(fat), "shadowJar 应包含 ltd/pepper/pepperminecart/libs/bstats 下的重定位类");
         assertFalse(containsRelocatedBstats(thin), "普通 jar 不应包含 shadowJar 重定位类（否则两者输出路径发生冲突）");
+    }
+
+    @Test
+    void packagedPluginMetadataPreservesChineseText() throws IOException {
+        Path path = Path.of("build/libs/PepperMinecart-" + pluginVersion() + "-all.jar");
+        try (JarFile jar = new JarFile(path.toFile());
+             InputStream input = jar.getInputStream(jar.getJarEntry("plugin.yml"))) {
+            String yaml = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(input.readAllBytes())).toString();
+            assertTrue(yaml.contains("移动工作站与移动仓库"));
+            assertFalse(yaml.contains("\uFFFD"));
+        }
     }
 
     private static String pluginVersion() throws IOException {

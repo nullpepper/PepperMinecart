@@ -5,9 +5,7 @@ import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.logging.Logger;
 import java.util.stream.IntStream;
-import ltd.pepper.pepperminecart.api.ManagedCart;
 import ltd.pepper.pepperminecart.config.PluginConfig;
-import ltd.pepper.pepperminecart.protection.ProtectionGateway;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
@@ -23,24 +21,20 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.util.Vector;
 
 /**
- * 发射器：一个 9 格容器（行为同 {@link ContainerCart}），驶过充能的激活铁轨时随机弹出一件物品，
- * 就像原版的漏斗矿车、TNT 矿车会对激活铁轨作出反应一样。间隔、偏移与速度见 config.yml 的 dispenser-cart。
+ * 发射器：9 格容器（行为同 {@link ContainerCart}），驶过充能的激活铁轨时随机弹出一件物品。
  */
 public final class DispenserCart extends ContainerCart {
 
     public static final NamespacedKey ID = new NamespacedKey("pepperminecart", "dispenser");
 
-    /** 弹出冷却（保存在矿车上，取下方块时一并清除）。 */
     private static final NamespacedKey COOLDOWN = new NamespacedKey("pepperminecart", "dispenser-cooldown");
 
     private final PluginConfig config;
-    private final ProtectionGateway protection;
     private final Logger logger;
 
-    public DispenserCart(PluginConfig config, ProtectionGateway protection, Logger logger) {
-        super(ID, Set.of(Material.DISPENSER), config);
+    public DispenserCart(PluginConfig config, Logger logger) {
+        super(ID, Set.of(Material.DISPENSER));
         this.config = config;
-        this.protection = protection;
         this.logger = logger;
     }
 
@@ -50,16 +44,11 @@ public final class DispenserCart extends ContainerCart {
         if (cart.isCoolingDown(COOLDOWN) || !isOnPoweredActivatorRail(minecart)) {
             return;
         }
-        // 弹出由铁轨触发，没有玩家参与：按“环境来源”询问领地保护
-        if (protection.denyEnvironmentEject(minecart.getLocation())) {
-            return;
-        }
         if (dispense(cart)) {
             cart.startCooldown(COOLDOWN, config.dispenserCooldownTicks());
         }
     }
 
-    /** 与原版矿车相同：铁轨在矿车所在方块，或者矿车略高时在其下方。 */
     private static boolean isOnPoweredActivatorRail(Minecart minecart) {
         Block block = minecart.getLocation().getBlock();
         return isPoweredActivatorRail(block) || isPoweredActivatorRail(block.getRelative(BlockFace.DOWN));
@@ -71,7 +60,6 @@ public final class DispenserCart extends ContainerCart {
                 && rail.isPowered();
     }
 
-    /** 从随机一个非空槽位取出一件物品弹出去；库存为空时返回 false。 */
     private boolean dispense(ManagedCart cart) {
         Inventory inventory = inventory(cart);
         if (inventory == null) {
@@ -99,22 +87,23 @@ public final class DispenserCart extends ContainerCart {
                 random.nextDouble(-1, 1) * offset);
         Vector direction = new Vector(random.nextDouble() - 0.5, random.nextDouble() * 0.4 + 0.2, random.nextDouble() - 0.5);
         Vector velocity = direction.normalize().multiply(config.dispenserEjectSpeed());
-        // 先扣库存再弹出：dropItem 会同步触发 ItemSpawnEvent，扣减与弹出之间若让外部监听器插进来，
-        // 就可能出现“东西弹出去了却没扣掉”的复制。弹出失败（被取消）时再把刚扣掉的还回去
+        // 先扣库存并落盘再弹出，避免 ItemSpawnEvent 重入读到未扣减的旧快照
         inventory.setItem(slot, stack.getAmount() > 1 ? stack.asQuantity(stack.getAmount() - 1) : null);
+        save(cart, inventory);
         Item ejected;
         try {
             ejected = minecart.getWorld().dropItem(from, stack.asOne(), item -> item.setVelocity(velocity));
         } catch (RuntimeException e) {
-            inventory.setItem(slot, stack); // 弹出本身出错：把刚扣掉的那一件还回去，别弄丢
+            inventory.setItem(slot, stack);
+            save(cart, inventory);
             logger.warning("发射器矿车 " + minecart.getUniqueId() + " 弹射物品时出错，已保留库存");
             return false;
         }
         if (ejected == null || !ejected.isValid()) {
-            inventory.setItem(slot, stack); // 弹出被取消：还回刚扣掉的那一件
+            inventory.setItem(slot, stack);
+            save(cart, inventory);
             return false;
         }
-        save(cart, inventory);
         minecart.getWorld().playSound(minecart.getLocation(), Sound.BLOCK_DISPENSER_DISPENSE, SoundCategory.BLOCKS, 1.0F, 1.0F);
         return true;
     }

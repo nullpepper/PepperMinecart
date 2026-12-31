@@ -1,4 +1,4 @@
-package ltd.pepper.pepperminecart.api.event;
+package ltd.pepper.pepperminecart.event;
 
 import org.bukkit.Material;
 import org.bukkit.entity.Minecart;
@@ -9,10 +9,10 @@ import org.bukkit.event.HandlerList;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * 矿车语义的“放置方块”保护事件：在玩家把方块放到矿车上之前触发。
- * 保护/领地插件可监听并取消本事件以阻止放置；本插件还保留 BlockPlaceEvent 模拟以兼容旧保护插件。
+ * 矿车语义的“取下方块”保护事件：在玩家把方块从矿车上取下之前触发。
+ * 保护/领地插件可监听并取消本事件以阻止取下；本插件还保留 BlockBreakEvent 模拟以兼容旧保护插件。
  */
-public class CartBlockPlaceEvent extends Event implements Cancellable {
+public class CartBlockTakeOffEvent extends Event implements Cancellable {
 
     private static final HandlerList HANDLERS = new HandlerList();
 
@@ -21,7 +21,7 @@ public class CartBlockPlaceEvent extends Event implements Cancellable {
     private final Material material;
     private boolean cancelled;
 
-    public CartBlockPlaceEvent(Player player, Minecart cart, Material material) {
+    public CartBlockTakeOffEvent(Player player, Minecart cart, Material material) {
         this.player = player;
         this.cart = cart;
         this.material = material;

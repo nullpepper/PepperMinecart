@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
 import ltd.pepper.pepperminecart.type.VanillaMinecartCart;
 import net.kyori.adventure.text.Component;
 import org.bukkit.GameRule;
@@ -16,6 +17,7 @@ import org.bukkit.entity.EntityType;
 import org.bukkit.entity.Minecart;
 import org.bukkit.entity.minecart.StorageMinecart;
 import org.bukkit.event.entity.EntityRemoveEvent.Cause;
+import org.bukkit.event.entity.ItemSpawnEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.BlockStateMeta;
 import org.junit.jupiter.api.Test;
@@ -42,7 +44,7 @@ class VanillaMinecartTest extends CartTestSupport {
 
             Minecart restored = onlyMinecart();
             assertEquals(EntityType.MINECART, restored.getType(), block.name());
-            assertNull(api.getCart(restored));
+            assertNull(carts.getCart(restored));
             assertEquals(1, countInInventory(player, block), block.name());
             restored.remove();
         });
@@ -58,9 +60,8 @@ class VanillaMinecartTest extends CartTestSupport {
 
         sneakRightClick(player, converted);
 
-        assertEquals(Component.text("运宝车"), onlyMinecart().customName(), "矿车的名字跟着实体走");
-        assertEquals(Component.text("宝藏箱"), findInInventory(player, Material.CHEST).getItemMeta().customName(),
-                "方块物品的名字原样返还");
+        assertEquals(Component.text("运宝车"), onlyMinecart().customName());
+        assertEquals(Component.text("宝藏箱"), findInInventory(player, Material.CHEST).getItemMeta().customName());
     }
 
     @Test
@@ -72,7 +73,7 @@ class VanillaMinecartTest extends CartTestSupport {
         sneakRightClick(player, converted);
 
         assertEquals(3, diamondsInside(findInInventory(player, Material.CHEST)));
-        assertTrue(converted.getInventory().isEmpty(), "旧矿车的库存已清空，原版移除它时不会再撒出一份");
+        assertTrue(converted.getInventory().isEmpty());
         assertTrue(droppedItems(Material.DIAMOND).isEmpty());
     }
 
@@ -89,12 +90,43 @@ class VanillaMinecartTest extends CartTestSupport {
     }
 
     @Test
+    void cancelledDeliveryFromCraftedCartCanBeRetried() {
+        PlayerMock player = newPlayer();
+        StorageMinecart crafted = world.spawn(cartLocation(), StorageMinecart.class);
+        crafted.getInventory().setItem(0, new ItemStack(Material.DIAMOND, 3));
+        fillInventory(player);
+        AtomicReference<ItemStack> attempted = new AtomicReference<>();
+        Runnable allowDrops = listen(ItemSpawnEvent.class, event -> {
+            attempted.set(event.getEntity().getItemStack().clone());
+            event.setCancelled(true);
+        });
+
+        sneakRightClick(player, crafted);
+
+        Minecart restored = onlyMinecart();
+        assertEquals(EntityType.MINECART, restored.getType());
+        assertEquals(Material.CHEST, managed(restored).blockType());
+        assertTrue(showsBlock(restored));
+        assertTrue(droppedItems(Material.CHEST).isEmpty());
+        assertEquals(3, diamondsInside(attempted.get()));
+        ItemStack roundTripped = ItemStack.deserializeBytes(attempted.get().serializeAsBytes());
+        assertEquals(roundTripped, managed(restored).blockItem());
+
+        allowDrops.run();
+        player.getInventory().setItem(0, null);
+        sneakRightClick(player, restored);
+        assertEquals(1, countInInventory(player, Material.CHEST));
+        assertEquals(roundTripped, findInInventory(player, Material.CHEST));
+        assertNull(carts.getCart(restored));
+    }
+
+    @Test
     void disablingVanillaPickupLeavesChestMinecartsToVanilla() {
         setConfig("vanilla-carts.allow-pickup", false);
         PlayerMock player = newPlayer();
         StorageMinecart crafted = world.spawn(cartLocation(), StorageMinecart.class);
 
-        assertFalse(sneakRightClick(player, crafted).isCancelled(), "交给原版：打开箱子矿车的界面");
+        assertFalse(sneakRightClick(player, crafted).isCancelled());
         assertEquals(EntityType.CHEST_MINECART, onlyMinecart().getType());
         assertEquals(0, countInInventory(player, Material.CHEST));
     }
@@ -107,8 +139,8 @@ class VanillaMinecartTest extends CartTestSupport {
 
         removeCart(converted, Cause.DEATH);
 
-        assertTrue(droppedItems(Material.CHEST).isEmpty(), "原版掉落的“箱子矿车”里已经包含箱子，不能再补一个");
-        assertNotNull(converted.getInventory().getItem(0), "内容由原版撒出，插件不碰");
+        assertTrue(droppedItems(Material.CHEST).isEmpty());
+        assertNotNull(converted.getInventory().getItem(0));
     }
 
     @Test
@@ -120,7 +152,7 @@ class VanillaMinecartTest extends CartTestSupport {
         removeCart(converted, Cause.DEATH);
 
         assertEquals(1, droppedItems(Material.CHEST).size());
-        assertEquals(1, droppedItems(Material.DIAMOND).size(), "像破坏箱子一样撒出内容");
+        assertEquals(1, droppedItems(Material.DIAMOND).size());
     }
 
     @Test
@@ -140,7 +172,7 @@ class VanillaMinecartTest extends CartTestSupport {
 
         removeCart(converted, Cause.EXPLODE);
 
-        assertTrue(droppedItems(Material.TNT).isEmpty(), "TNT 已经炸掉了，再掉一个就是刷 TNT");
+        assertTrue(droppedItems(Material.TNT).isEmpty());
     }
 
     @Test
@@ -148,24 +180,21 @@ class VanillaMinecartTest extends CartTestSupport {
         PlayerMock player = newPlayer();
         StorageMinecart cart = (StorageMinecart) placeOnNewCart(player, Material.CHEST);
         cart.getInventory().setItem(0, new ItemStack(Material.DIAMOND, 3));
-        // 换实体时生成被取消：这次取下只能中止
         Runnable liftTheBlockade = cancelMinecartSpawns();
 
-        assertTrue(sneakRightClick(player, cart).isCancelled(), "取下被拦下也不能把这次点击交给原版");
+        assertTrue(sneakRightClick(player, cart).isCancelled());
 
-        assertEquals(3, countInInventory(cart.getInventory(), Material.DIAMOND),
-                "换实体失败时内容物必须还在矿车里：先搬进方块物品再失败，车上就只剩空壳了");
-        assertNotNull(api.getCart(cart), "矿车要保持受管");
-        assertEquals(0, countInInventory(player, Material.CHEST), "没有交付出去");
+        assertEquals(3, countInInventory(cart.getInventory(), Material.DIAMOND));
+        assertNotNull(carts.getCart(cart));
+        assertEquals(0, countInInventory(player, Material.CHEST));
 
-        // 之后这辆矿车被摧毁：内容仍要跟着掉出来，不能因为刚才失败过就消失
         liftTheBlockade.run();
         world.setGameRule(GameRule.DO_ENTITY_DROPS, false);
         removeCart(cart, Cause.DEATH);
 
-        assertEquals(1, droppedItems(Material.CHEST).size(), "方块要掉出来");
-        assertEquals(1, droppedItems(Material.DIAMOND).size(), "内容物要掉出来");
-        assertEquals(3, droppedItems(Material.DIAMOND).get(0).getAmount(), "一件不少");
+        assertEquals(1, droppedItems(Material.CHEST).size());
+        assertEquals(1, droppedItems(Material.DIAMOND).size());
+        assertEquals(3, droppedItems(Material.DIAMOND).get(0).getAmount());
     }
 
     private static int diamondsInside(ItemStack item) {

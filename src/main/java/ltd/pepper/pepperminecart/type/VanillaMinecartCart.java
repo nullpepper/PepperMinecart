@@ -2,9 +2,8 @@ package ltd.pepper.pepperminecart.type;
 
 import java.util.Map;
 import java.util.Set;
+import java.util.logging.Level;
 import java.util.logging.Logger;
-import ltd.pepper.pepperminecart.api.CartType;
-import ltd.pepper.pepperminecart.api.ManagedCart;
 import ltd.pepper.pepperminecart.config.PluginConfig;
 import org.bukkit.GameRule;
 import org.bukkit.Material;
@@ -26,15 +25,11 @@ import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * 原版本来就有对应矿车的方块：箱子、漏斗、熔炉、TNT、命令方块。放上去后矿车直接变成原版的箱子矿车、
- * 漏斗矿车……，此后的一切（界面、漏斗吸取、熔炉推车、TNT 爆炸、执行命令、被破坏时的掉落）都是原版行为。
- *
- * <p>取下时反过来：容器内容装进方块物品、命令写回命令方块，矿车变回普通矿车。
- * 没经过本插件的原版矿车（例如合成出来的箱子矿车）同样可以取下，受 {@code vanilla-carts.allow-pickup} 控制。</p>
+ * 原版特殊矿车双向转换：箱子、漏斗、熔炉、TNT、命令方块放上后变成对应原版矿车，
+ * 取下时将内容或命令写回方块物品并还原为普通矿车。
  */
 public final class VanillaMinecartCart implements CartType {
 
-    /** 沿用 1.0 版本的 id（special），已有存档无需迁移。 */
     public static final NamespacedKey ID = new NamespacedKey("pepperminecart", "special");
 
     private static final Map<Material, Class<? extends Minecart>> MINECART_FOR_BLOCK = Map.of(
@@ -73,7 +68,6 @@ public final class VanillaMinecartCart implements CartType {
         return MINECART_FOR_BLOCK.keySet();
     }
 
-    /** 原版矿车自己会画出它的方块。 */
     @Override
     public @Nullable BlockData displayBlock(ItemStack blockItem) {
         return null;
@@ -90,31 +84,51 @@ public final class VanillaMinecartCart implements CartType {
         ItemStack block = cart.blockItem();
         Minecart minecart = cart.convertTo(MINECART_FOR_BLOCK.get(block.getType()));
 
-        // 箱子、漏斗里装的东西搬进矿车；装不下的（以及熔炉里的东西，熔炉矿车没有库存）掉在原地。
-        // 掉落被其他插件取消时（dropItem 返回 false）把那一件留在方块物品里，别让它既没进矿车
-        // 也没掉出来——取下矿车时玩家还能连同方块一起拿回
         ItemStack[] contents = BlockItems.contents(block);
         Inventory inventory = minecart instanceof InventoryHolder holder ? holder.getInventory() : null;
-        ItemStack[] kept = new ItemStack[contents.length];
-        boolean anyKept = false;
-        for (int slot = 0; slot < contents.length; slot++) {
-            ItemStack content = contents[slot];
+        if (minecart instanceof CommandMinecart commandMinecart) {
+            commandMinecart.setCommand(BlockItems.command(block));
+        }
+        ItemStack[] remaining = contents.clone();
+        for (int slot = 0; slot < remaining.length; slot++) {
+            ItemStack content = remaining[slot];
             if (content == null || content.isEmpty()) {
                 continue;
             }
             if (inventory != null && slot < inventory.getSize()) {
                 inventory.setItem(slot, content);
-            } else if (!cart.dropItem(content)) {
-                kept[slot] = content;
-                anyKept = true;
+                remaining[slot] = null;
             }
         }
-        if (minecart instanceof CommandMinecart commandMinecart) {
-            commandMinecart.setCommand(BlockItems.command(block));
+        cart.setBlockItem(BlockItems.withContents(block, remaining));
+        boolean anyKept = false;
+        for (int slot = 0; slot < remaining.length; slot++) {
+            ItemStack content = remaining[slot];
+            if (content == null || content.isEmpty()) {
+                continue;
+            }
+            // 先扣减并落盘再掉落；掉落被取消或抛异常时保留在 remaining 中而不回滚整笔放置，
+            // 避免已经掉出的前几件物品与退款的完整容器重复（刷物）。
+            remaining[slot] = null;
+            cart.setBlockItem(BlockItems.withContents(block, remaining));
+            boolean dropped = false;
+            try {
+                dropped = cart.dropItem(content);
+            } catch (RuntimeException e) {
+                logger.log(Level.WARNING, "原版矿车 " + minecart.getUniqueId() + " 放置时溢出物品掉落出错，已留在方块数据中", e);
+            }
+            if (!dropped) {
+                remaining[slot] = content;
+                anyKept = true;
+                if (cart.minecart().isValid()) {
+                    cart.setBlockItem(BlockItems.withContents(block, remaining));
+                }
+            }
+            if (!cart.minecart().isValid()) {
+                return;
+            }
         }
-        // 方块物品留作取下时的模板（保留自定义名等）；已装进矿车的内容由原版矿车保管、不再重复保存，
-        // 只有没能掉出去的那几件继续留在里面
-        cart.setBlockItem(BlockItems.withContents(block, anyKept ? kept : new ItemStack[0]));
+        cart.setBlockItem(BlockItems.withContents(block, anyKept ? remaining : new ItemStack[0]));
     }
 
     @Override
@@ -128,21 +142,13 @@ public final class VanillaMinecartCart implements CartType {
         if (block == null) {
             return null;
         }
-        // 先换实体，成功之后再落盘：换实体要过别的插件的生成与挂载事件，随时可能被取消。
-        // 那时旧车必须原样留着——如果先把库存搬进方块物品、清空实体，再把方块物品写进 PDC，
-        // 换实体一失败就会出现「库存已空、内容只在 PDC 里」的半成品；这种车再被摧毁时
-        // onDestroyed 会按「原版会掉」直接返回，PDC 里的内容就跟着实体一起没了。
         Inventory oldInventory = cart.minecart() instanceof InventoryHolder holder ? holder.getInventory() : null;
         if (!(cart.minecart() instanceof RideableMinecart)) {
             cart.convertTo(RideableMinecart.class);
         }
-        // 换实体成功后才清旧库存：换实体时互换的实体已经不在了，但库存对象还在，
-        // 不清空的话原版移除实体时会把内容再撒一份，和方块物品里的那份重复（复制）。
-        // 放在失败点之后清，转换被取消时库存仍原样留在旧车里。
         if (oldInventory != null) {
             oldInventory.clear();
         }
-        // 内容这时只在这份方块物品里，必须写进（换过实体后就是新实体的）PDC
         cart.setBlockItem(block);
         return block;
     }
@@ -151,15 +157,12 @@ public final class VanillaMinecartCart implements CartType {
     public void onDestroyed(ManagedCart cart, EntityRemoveEvent.Cause cause) {
         Minecart minecart = cart.minecart();
         if (cause == EntityRemoveEvent.Cause.EXPLODE) {
-            return; // TNT 矿车爆炸了：TNT 已经用掉
+            return;
         }
         if (cause == EntityRemoveEvent.Cause.DEATH && BLOCK_FOR_MINECART.containsKey(minecart.getType())
                 && Boolean.TRUE.equals(minecart.getWorld().getGameRuleValue(GameRule.DO_ENTITY_DROPS))) {
-            return; // 原版会掉落“箱子矿车”这类物品，方块已经包含在里面
+            return;
         }
-        // 其余移除方式原版不掉矿车物品，把方块补掉出来。容器内容像破坏箱子一样撒在地上
-        // （原版移除容器矿车时通常已经撒过，这里只处理剩下的）。此时矿车正在消失，掉落再被取消就
-        // 没有地方收留了，只能留下日志说明丢了什么
         if (minecart instanceof InventoryHolder holder) {
             for (ItemStack content : BlockItems.nonEmpty(holder.getInventory().getContents())) {
                 if (!cart.dropItem(content)) {
@@ -176,7 +179,6 @@ public final class VanillaMinecartCart implements CartType {
         }
     }
 
-    /** 方块物品加上矿车当前的状态：箱子/漏斗矿车的内容、命令矿车的命令。 */
     private @Nullable ItemStack withCartState(ManagedCart cart) {
         ItemStack block = cart.blockItem();
         if (block == null) {
@@ -193,13 +195,6 @@ public final class VanillaMinecartCart implements CartType {
         return block;
     }
 
-    /**
-     * 合并方块物品里留下的内容与矿车库存：矿车占自己的槽位，矿车之外（当初装不下而留下的）
-     * 保持原样，这样放置时没能掉出去的东西不会在取下时被库存覆盖掉。
-     *
-     * <p>同一个槽位两边都有东西时以矿车里的为准——内置的原版矿车不可能出现这种情况（方块物品
-     * 与实体库存同尺寸、同槽位），这是给自定义类型留的余地，所以只记一条日志，不做腾挪。</p>
-     */
     private ItemStack[] mergeContents(ItemStack[] kept, ItemStack[] live) {
         int size = Math.max(kept.length, live.length);
         ItemStack[] merged = new ItemStack[size];

@@ -2,13 +2,13 @@ package ltd.pepper.pepperminecart.type;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.reflect.Proxy;
 import java.util.Map;
 import ltd.pepper.pepperminecart.config.TestConfigs;
 import org.bukkit.GameMode;
 import org.bukkit.Material;
-import org.bukkit.entity.Item;
 import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryAction;
 import org.bukkit.event.inventory.InventoryClickEvent;
@@ -21,10 +21,7 @@ import org.bukkit.inventory.view.AnvilView;
 import org.junit.jupiter.api.Test;
 import org.mockbukkit.mockbukkit.entity.PlayerMock;
 
-/**
- * 铁砧受损。MockBukkit 打不开 MenuType 界面，这里直接打开一个铁砧库存并登记给铁砧矿车，
- * 再按真实服务端的顺序发出事件：点击结果槽 → 原版清空第一个输入槽 → PrepareAnvilEvent。
- */
+/** 铁砧受损测试（损坏铁砧再次受损直接报废消失，对齐原版）。 */
 class AnvilCartTest extends TypeTestSupport {
 
     private PlayerMock player;
@@ -32,7 +29,7 @@ class AnvilCartTest extends TypeTestSupport {
     private InventoryView view;
 
     private AnvilCart anvil(Map<String, Object> config) {
-        return new AnvilCart(TestConfigs.with(config), logger);
+        return new AnvilCart(TestConfigs.with(config));
     }
 
     private InMemoryCart openAnvilCart(AnvilCart type, Material anvilBlock) {
@@ -44,7 +41,6 @@ class AnvilCartTest extends TypeTestSupport {
         return cart;
     }
 
-    /** 玩家点击结果槽；{@code taken} 表示这次点击真的取走了结果（原版随即清空第一个输入槽）。 */
     private void clickResult(AnvilCart type, boolean taken) {
         anvilInventory.setFirstItem(new ItemStack(Material.IRON_SWORD));
         type.onClick(new InventoryClickEvent(view, InventoryType.SlotType.RESULT, 2, ClickType.LEFT, InventoryAction.PICKUP_ALL));
@@ -55,7 +51,7 @@ class AnvilCartTest extends TypeTestSupport {
     }
 
     @Test
-    void takingResultsWearsTheAnvilDownStepByStep() {
+    void takingResultsWearsTheAnvilDownAndDestroysItCleanly() {
         AnvilCart type = anvil(Map.of("anvil-damage.chance-per-use", 1.0));
         InMemoryCart cart = openAnvilCart(type, Material.ANVIL);
 
@@ -64,7 +60,8 @@ class AnvilCartTest extends TypeTestSupport {
         clickResult(type, true);
         assertEquals(Material.DAMAGED_ANVIL, cart.blockType());
         clickResult(type, true);
-        assertNull(cart.blockItem(), "损坏的铁砧再受损就没了");
+        assertNull(cart.blockItem());
+        assertTrue(cart.drops.isEmpty());
     }
 
     @Test
@@ -72,7 +69,7 @@ class AnvilCartTest extends TypeTestSupport {
         AnvilCart type = anvil(Map.of("anvil-damage.chance-per-use", 1.0));
         InMemoryCart cart = openAnvilCart(type, Material.ANVIL);
 
-        clickResult(type, false); // 例如经验不够、背包已满
+        clickResult(type, false);
 
         assertEquals(Material.ANVIL, cart.blockType());
     }
@@ -99,7 +96,7 @@ class AnvilCartTest extends TypeTestSupport {
 
         clickResult(type, true);
 
-        assertEquals(Material.ANVIL, cart.blockType(), "与原版一致：创造模式不会让铁砧受损");
+        assertEquals(Material.ANVIL, cart.blockType());
     }
 
     @Test
@@ -116,17 +113,6 @@ class AnvilCartTest extends TypeTestSupport {
 
             assertEquals(Material.ANVIL, cart.blockType(), config.toString());
         }
-    }
-
-    @Test
-    void brokenAnvilDropsWhenConfigured() {
-        AnvilCart type = anvil(Map.of("anvil-damage.chance-per-use", 1.0, "anvil-damage.drop-on-break", true));
-        openAnvilCart(type, Material.DAMAGED_ANVIL);
-
-        clickResult(type, true);
-
-        assertEquals(1, world.getEntitiesByClass(Item.class).stream()
-                .filter(item -> item.getItemStack().getType() == Material.DAMAGED_ANVIL).count());
     }
 
     private AnvilView anvilView() {

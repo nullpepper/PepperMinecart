@@ -33,7 +33,7 @@ class PlacementTest extends CartTestSupport {
         assertEquals(WorkstationCart.ID, managed(cart).type().id());
         assertEquals(Material.GRINDSTONE, managed(cart).blockType());
         assertEquals(Material.GRINDSTONE, cart.getDisplayBlockData().getMaterial());
-        assertEquals(6, cart.getDisplayBlockOffset(), "显示高度取自 display-block-offset");
+        assertEquals(6, cart.getDisplayBlockOffset());
     }
 
     @Test
@@ -51,7 +51,7 @@ class PlacementTest extends CartTestSupport {
 
         placeOnNewCart(player, new ItemStack(Material.STONE, 3));
 
-        assertEquals(3, player.getInventory().getItemInMainHand().getAmount(), "与原版放置方块一致，创造模式不消耗");
+        assertEquals(3, player.getInventory().getItemInMainHand().getAmount());
     }
 
     @Test
@@ -63,7 +63,7 @@ class PlacementTest extends CartTestSupport {
 
         assertFalse(sneakRightClick(player, cart).isCancelled());
         assertEquals(2, player.getInventory().getItemInMainHand().getAmount());
-        assertNull(api.getCart(cart));
+        assertNull(carts.getCart(cart));
     }
 
     @Test
@@ -75,7 +75,7 @@ class PlacementTest extends CartTestSupport {
 
         player.getInventory().setItemInMainHand(new ItemStack(Material.GRINDSTONE));
         sneakRightClick(player, cart);
-        assertNull(api.getCart(cart), "名单外的方块不能放");
+        assertNull(carts.getCart(cart));
 
         player.getInventory().setItemInMainHand(new ItemStack(Material.STONE));
         sneakRightClick(player, cart);
@@ -89,21 +89,20 @@ class PlacementTest extends CartTestSupport {
         player.getInventory().setItemInMainHand(new ItemStack(Material.DIAMOND));
 
         assertFalse(sneakRightClick(player, cart).isCancelled());
-        assertNull(api.getCart(cart));
+        assertNull(carts.getCart(cart));
     }
 
     @Test
     void cartsShowingSomeoneElsesDisplayBlockAreLeftAlone() {
         PlayerMock player = newPlayer();
         RideableMinecart cart = spawnCart();
-        cart.setDisplayBlockData(Material.GOLD_BLOCK.createBlockData()); // 例如地图作者用命令设置的显示方块
+        cart.setDisplayBlockData(Material.GOLD_BLOCK.createBlockData());
         player.getInventory().setItemInMainHand(new ItemStack(Material.STONE));
 
         assertFalse(sneakRightClick(player, cart).isCancelled());
-        assertNull(api.getCart(cart));
-        assertEquals(Material.GOLD_BLOCK, cart.getDisplayBlockData().getMaterial(), "别人的显示方块保持不变");
-        assertTrue(droppedItems(Material.GOLD_BLOCK).isEmpty() && countInInventory(player, Material.GOLD_BLOCK) == 0,
-                "也不能把别人的显示方块“取下”变成物品");
+        assertNull(carts.getCart(cart));
+        assertEquals(Material.GOLD_BLOCK, cart.getDisplayBlockData().getMaterial());
+        assertTrue(droppedItems(Material.GOLD_BLOCK).isEmpty() && countInInventory(player, Material.GOLD_BLOCK) == 0);
     }
 
     @Test
@@ -112,8 +111,8 @@ class PlacementTest extends CartTestSupport {
         RideableMinecart cart = spawnCart();
         player.getInventory().setItemInMainHand(new ItemStack(Material.STONE));
 
-        assertFalse(rightClick(player, cart).isCancelled(), "不潜行右键空矿车是原版的乘坐");
-        assertNull(api.getCart(cart));
+        assertFalse(rightClick(player, cart).isCancelled());
+        assertNull(carts.getCart(cart));
     }
 
     @Test
@@ -122,12 +121,12 @@ class PlacementTest extends CartTestSupport {
         PlayerMock player = newPlayer();
         RideableMinecart cart = spawnCart();
 
-        player.getInventory().setItemInMainHand(new ItemStack(Material.BEDROCK)); // 默认黑名单
+        player.getInventory().setItemInMainHand(new ItemStack(Material.BEDROCK));
         sneakRightClick(player, cart);
         player.getInventory().setItemInMainHand(new ItemStack(Material.STONE));
         sneakRightClick(player, cart);
 
-        assertEquals(Material.STONE, managed(cart).blockType(), "被拒绝的点击不应占用冷却");
+        assertEquals(Material.STONE, managed(cart).blockType());
     }
 
     @Test
@@ -138,7 +137,7 @@ class PlacementTest extends CartTestSupport {
         RideableMinecart second = world.spawn(cartLocation().add(3, 0, 0), RideableMinecart.class);
 
         assertTrue(sneakRightClick(player, second).isCancelled());
-        assertNull(api.getCart(second));
+        assertNull(carts.getCart(second));
         assertEquals(1, player.getInventory().getItemInMainHand().getAmount());
     }
 
@@ -156,7 +155,7 @@ class PlacementTest extends CartTestSupport {
 
         sneakRightClick(player, cart);
 
-        assertNull(api.getCart(cart));
+        assertNull(carts.getCart(cart));
         assertEquals(3, player.getInventory().getItemInMainHand().getAmount());
     }
 
@@ -168,6 +167,6 @@ class PlacementTest extends CartTestSupport {
         player.getInventory().setItemInMainHand(new ItemStack(Material.STONE));
 
         assertFalse(sneakRightClick(player, cart).isCancelled());
-        assertNull(api.getCart(cart));
+        assertNull(carts.getCart(cart));
     }
 }

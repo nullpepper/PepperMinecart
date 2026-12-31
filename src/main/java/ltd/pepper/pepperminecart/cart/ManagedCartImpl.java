@@ -1,8 +1,8 @@
 package ltd.pepper.pepperminecart.cart;
 
 import java.util.logging.Level;
-import ltd.pepper.pepperminecart.api.CartType;
-import ltd.pepper.pepperminecart.api.ManagedCart;
+import ltd.pepper.pepperminecart.type.CartType;
+import ltd.pepper.pepperminecart.type.ManagedCart;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.block.data.BlockData;
@@ -16,7 +16,7 @@ import org.bukkit.inventory.view.builder.LocationInventoryViewBuilder;
 import org.bukkit.persistence.PersistentDataType;
 import org.jetbrains.annotations.Nullable;
 
-/** {@link ManagedCart} 的实现：矿车实体 + 类型，数据全部读写实体本身，因此可以随用随建。 */
+/** {@link ManagedCart} 的运行期实现。 */
 final class ManagedCartImpl implements ManagedCart {
 
     private final CartManager manager;
@@ -41,17 +41,14 @@ final class ManagedCartImpl implements ManagedCart {
 
     @Override
     public @Nullable ItemStack blockItem() {
+        ItemStack stored;
         try {
-            ItemStack stored = CartData.blockItem(minecart);
-            if (stored != null) {
-                return stored;
-            }
+            stored = CartData.blockItem(minecart);
         } catch (RuntimeException e) {
-            manager.logger().log(Level.WARNING, "矿车 " + minecart.getUniqueId() + " 保存的方块物品已损坏，无法读取", e);
+            manager.logger().log(Level.WARNING, "矿车 " + minecart.getUniqueId() + " 的方块物品数据损坏，无法读取", e);
+            stored = null;
         }
-        // 兜底方块同样要交副本：现有实现每次都 new ItemStack，但副本契约不该依赖实现的偶然写法
-        ItemStack nativeBlock = type.nativeBlock(minecart);
-        return nativeBlock == null ? null : nativeBlock.clone();
+        return stored != null ? stored : type.nativeBlock(minecart);
     }
 
     @Override
@@ -66,7 +63,6 @@ final class ManagedCartImpl implements ManagedCart {
         showBlock(blockItem);
     }
 
-    /** 按类型显示方块；类型返回 null 时保持矿车原版外观。 */
     void showBlock(ItemStack blockItem) {
         BlockData display = type.displayBlock(blockItem);
         if (display != null) {
@@ -78,16 +74,12 @@ final class ManagedCartImpl implements ManagedCart {
     @Override
     public void removeBlock() {
         CartData.clear(minecart, type.id().getNamespace());
-        minecart.setDisplayBlockData(null); // null = 恢复该矿车的原版显示
-        manager.untrack(minecart);
+        minecart.setDisplayBlockData(null);
     }
 
     @Override
     public boolean dropItem(ItemStack item) {
-        // Paper 的 dropItemNaturally 即使生成被 ItemSpawnEvent 取消也照样返回实体、从不返回 null，
-        // 所以只能靠实体本身是否还有效来判断（被取消时实体已被 discard）
-        var dropped = minecart.getWorld().dropItemNaturally(minecart.getLocation(), item);
-        return dropped != null && dropped.isValid();
+        return manager.dropItemFromCart(minecart, item);
     }
 
     @Override

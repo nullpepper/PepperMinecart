@@ -8,10 +8,9 @@ import org.bukkit.entity.Minecart;
 import org.bukkit.entity.minecart.RideableMinecart;
 import org.bukkit.event.entity.EntityMountEvent;
 import org.junit.jupiter.api.Test;
-import org.mockbukkit.mockbukkit.MockBukkit;
 import org.mockbukkit.mockbukkit.entity.PlayerMock;
 
-/** 载着方块的矿车默认不能坐人。 */
+/** 载着方块的矿车禁止坐人。 */
 class RidingTest extends CartTestSupport {
 
     @Test
@@ -24,14 +23,6 @@ class RidingTest extends CartTestSupport {
     @Test
     void emptyCartsCanBeRidden() {
         RideableMinecart cart = spawnCart();
-
-        assertFalse(mount(newPlayer(), cart).isCancelled());
-    }
-
-    @Test
-    void typesCanAllowPassengers() {
-        api.registerCartType(MockBukkit.createMockPlugin("seats"), new TakeOffTest.SeatCart());
-        Minecart cart = placeOnNewCart(newPlayer(), Material.OAK_STAIRS);
 
         assertFalse(mount(newPlayer(), cart).isCancelled());
     }

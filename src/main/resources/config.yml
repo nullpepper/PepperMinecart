@@ -1,11 +1,5 @@
 # PepperMinecart 配置文件
 # 修改后执行 /pm reload（别名 /pepperminecart reload）热重载，无需重启服务器
-# 取下策略（对所有方块生效；容器类方块额外受下方 container-pickup-policy 约束，
-# 其 FORBIDDEN 优先级更高）：
-#   INVENTORY - 取下后进玩家背包（放不下的掉在玩家脚下，同原版 /give）
-#   DROP      - 取下后掉落到地面
-#   DISABLED  - 禁止取下
-take-off-mode: INVENTORY
 # true  = 除 disabled-blocks 外所有方块都允许放置
 # false = 仅允许 enabled-blocks 中列出的方块
 allow-all-blocks: true
@@ -16,12 +10,6 @@ enabled-blocks: []
 # 与领地类插件协作：放置/取下时模拟 BlockPlaceEvent/BlockBreakEvent，
 # 被其他插件取消则禁止操作。关闭后为纯实体交互，不受领地限制。
 respect-protection: true
-# 领地保护后端档位（总开关关闭时本项无意义，全部放行）：
-#   PEPPERCLAIM - 只问 PepperClaim（官方联动 API；未安装/未就绪则一律放行）
-#   EVENTS      - 只发伪方块事件（PlaceEvent/BreakEvent 模拟，历史行为，兼容旧保护插件）
-#   BOTH        - 两者都问，任一拒即拒（默认；未装 PepperClaim 时等价 EVENTS）
-# 非法值按 BOTH 处理并在启动/重载时记 WARN。
-protection-backend: BOTH
 # 方块在矿车上的显示高度（单位 1/16 格），根据视觉效果调整
 display-block-offset: 6
 # 玩家与矿车交互的最小间隔（毫秒），防止快速连点
@@ -31,14 +19,8 @@ sounds:
   place: true
   # 取下方块音效
   take-off: true
-# 木桶/投掷器/通用容器等容器类方块（不含潜影盒）的取下规则，优先级高于 take-off-mode：
-#   PICKUP    - 直接取下，内容物随容器物品（NBT）带走
-#   DROP      - 内容物全部掉落到地面，容器物品本身按 take-off-mode 处理（进背包/落地）
-#   FORBIDDEN - 禁止取下容器类方块
-# 潜影盒不参与本策略，与普通方块一样按 take-off-mode 处理。
-container-pickup-policy: PICKUP
 vanilla-carts:
-  # 是否允许潜行取下原版特殊矿车上的物品（箱子矿车→带库存的箱子、漏斗矿车→带库存的漏斗等，
+  # 是否允许潜行取下原版特殊矿车上的物品（箱子矿车→箱子、漏斗矿车→漏斗等，
   # 矿车还原为普通矿车；世界上已存在的原版矿车同样适用）。
   # false - 原版特殊矿车一律不能取下（内容仍可通过原版界面访问）
   allow-pickup: true
@@ -46,8 +28,6 @@ anvil-damage:
   enabled: true
   # 每次取走修复结果时铁砧损坏的概率（0.0 - 1.0）
   chance-per-use: 0.12
-  # 报废时是否掉落损坏的铁砧物品；false = 直接消失
-  drop-on-break: false
 dispenser-cart:
   # 两次弹出物品的最小间隔（tick，20 tick = 1 秒）
   cooldown-ticks: 40
@@ -55,4 +35,3 @@ dispenser-cart:
   eject-offset: 0.6
   # 弹出初速度
   eject-speed: 0.5
-
