@@ -20,7 +20,7 @@
 
 ## 安装
 
-需要 **Paper 1.21.4+**（暂不支持 Folia）、**Java 21+** 以及前置插件 **PepperLib ≥ 0.15.0**。
+需要 **Paper 1.21.4+**（暂不支持 Folia）和 **Java 21+**，无需其他前置插件。
 
 1. 将 `PepperMinecart-2.0.0-all.jar` 放入 `plugins/` 目录。
 2. 启动服务器，自动生成带中文注释的 `plugins/PepperMinecart/config.yml`。

@@ -16,9 +16,9 @@ repositories {
 dependencies {
     compileOnly("io.papermc.paper:paper-api:1.21.4-R0.1-SNAPSHOT")
     implementation("org.bstats:bstats-bukkit:3.1.0")
-    // PepperLib 共享基础库（前置插件模式）：compileOnly，绝不 shade，由服务器前置插件 PepperLib.jar 提供。
+    // PepperLib 基础库：shade 并重定位进 -all.jar，对外发布零前置依赖。
     // 版本单一来源：gradle.properties 的 pepperLibVersion。
-    compileOnly("ltd.pepper:pepper-lib:${property("pepperLibVersion")}")
+    implementation("ltd.pepper:pepper-lib:${property("pepperLibVersion")}")
 
     // 测试源集需要显式声明 API（测试运行于纯 JVM，仅使用 API 级类）
     testImplementation("io.papermc.paper:paper-api:1.21.4-R0.1-SNAPSHOT")
@@ -26,8 +26,6 @@ dependencies {
     testImplementation(platform("org.junit:junit-bom:5.10.2"))
     testImplementation("org.junit.jupiter:junit-jupiter")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
-    // PepperLib 类型在测试期同样需要（compileOnly 不传递给测试源集）
-    testImplementation("ltd.pepper:pepper-lib:${property("pepperLibVersion")}")
 }
 
 // 配置期捕获版本：processResources 执行期访问 project/Task.project 已被 Gradle 弃用
@@ -55,6 +53,7 @@ tasks {
         archiveClassifier.set("all")
         archiveFileName.set("PepperMinecart-${pluginVersion}-all.jar")
         relocate("org.bstats", "ltd.pepper.pepperminecart.libs.bstats")
+        relocate("ltd.pepper.lib", "ltd.pepper.pepperminecart.libs.pepperlib")
     }
 
     build {
