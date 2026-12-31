@@ -14,6 +14,7 @@ import org.bukkit.Sound;
 import org.bukkit.SoundCategory;
 import org.bukkit.Tag;
 import org.bukkit.entity.Player;
+import org.bukkit.event.entity.EntityRemoveEvent;
 import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
@@ -106,6 +107,22 @@ public sealed class ContainerCart implements CartType permits DispenserCart {
             return null;
         }
         return cart.blockItem();
+    }
+
+    @Override
+    public void onDestroyed(ManagedCart cart, EntityRemoveEvent.Cause cause) {
+        ItemStack block = cart.blockItem();
+        if (block == null || block.isEmpty()) {
+            return;
+        }
+        if (Tag.SHULKER_BOXES.isTagged(block.getType())) {
+            cart.dropItem(block);
+            return;
+        }
+        for (ItemStack content : BlockItems.nonEmptyContents(block)) {
+            cart.dropItem(content);
+        }
+        cart.dropItem(BlockItems.withContents(block, new ItemStack[0]));
     }
 
     private boolean hasContents(ManagedCart cart) {

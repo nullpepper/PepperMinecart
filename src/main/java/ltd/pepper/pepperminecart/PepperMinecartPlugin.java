@@ -9,6 +9,7 @@ import ltd.pepper.pepperminecart.config.PluginConfig;
 import ltd.pepper.pepperminecart.cooldown.InteractionCooldown;
 import ltd.pepper.pepperminecart.protection.BukkitEventProtection;
 import ltd.pepper.pepperminecart.type.AnvilCart;
+import ltd.pepper.pepperminecart.type.CartType;
 import ltd.pepper.pepperminecart.type.ContainerCart;
 import ltd.pepper.pepperminecart.type.DispenserCart;
 import ltd.pepper.pepperminecart.type.PlainBlockCart;
@@ -45,24 +46,22 @@ public class PepperMinecartPlugin extends JavaPlugin {
         CartMenus menus = new CartMenus(getLogger());
 
         PlainBlockCart plainBlock = new PlainBlockCart();
-        AnvilCart anvil = new AnvilCart(config);
-        this.carts = new CartManager(
-                this,
-                config,
-                menus,
-                protection,
-                cooldown,
+        List<CartType> builtinTypes = List.of(
                 plainBlock,
-                List.of(
-                        plainBlock,
-                        new WorkstationCart(),
-                        anvil,
-                        new ContainerCart(),
-                        new DispenserCart(config, getLogger()),
-                        new VanillaMinecartCart(config, getLogger())
-                ));
+                new WorkstationCart(),
+                new AnvilCart(config),
+                new ContainerCart(),
+                new DispenserCart(config, getLogger()),
+                new VanillaMinecartCart(config, getLogger())
+        );
+        this.carts = new CartManager(this, config, menus, protection, cooldown, plainBlock, builtinTypes);
 
-        registerListeners(new CartListener(carts), menus, cooldown, anvil);
+        registerListeners(new CartListener(carts), menus, cooldown);
+        for (CartType type : builtinTypes) {
+            if (type instanceof Listener listener) {
+                registerListeners(listener);
+            }
+        }
         carts.start();
 
         var command = getCommand("pepperminecart");

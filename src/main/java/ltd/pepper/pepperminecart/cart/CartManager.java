@@ -19,16 +19,11 @@ import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
-import org.bukkit.SoundCategory;
-import org.bukkit.SoundGroup;
 import org.bukkit.block.data.BlockData;
-import org.bukkit.entity.Entity;
-import org.bukkit.entity.EntityType;
 import org.bukkit.entity.Minecart;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.minecart.RideableMinecart;
 import org.bukkit.event.entity.EntityRemoveEvent;
-import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.scheduler.BukkitTask;
@@ -193,7 +188,7 @@ public final class CartManager {
         }
 
         if (config.soundPlace()) {
-            playBlockSound(cart.minecart().getLocation(), block, true);
+            ItemDelivery.playBlockSound(cart.minecart().getLocation(), block, true);
         }
         return true;
     }
@@ -320,7 +315,7 @@ public final class CartManager {
         ItemStack undelivered;
         delivering.add(destination.getUniqueId());
         try {
-            undelivered = deliver(player, block, plugin.getLogger(), destination.getUniqueId());
+            undelivered = ItemDelivery.deliver(player, block, plugin.getLogger(), destination.getUniqueId());
         } finally {
             delivering.remove(destination.getUniqueId());
         }
@@ -346,47 +341,9 @@ public final class CartManager {
         }
         cart.removeBlock();
         if (config.soundTakeOff() && block.getType().isBlock()) {
-            playBlockSound(location, block, false);
+            ItemDelivery.playBlockSound(location, block, false);
         }
         return true;
-    }
-
-    /** 与原版 /give 一致：先放进背包，放不下的掉在玩家脚下；返回仍未交付的部分（全部交付返回 null）。 */
-    private static @Nullable ItemStack deliver(Player player, ItemStack item, Logger logger, UUID cartId) {
-        ItemStack undelivered = null;
-        Map<Integer, ItemStack> leftovers;
-        try {
-            leftovers = player.getInventory().addItem(item.clone());
-        } catch (RuntimeException e) {
-            logger.log(Level.WARNING, "矿车 " + cartId + " 的取下入包抛出异常", e);
-            return item;
-        }
-        for (ItemStack leftover : leftovers.values()) {
-            boolean delivered = false;
-            try {
-                var dropped = player.getWorld().dropItem(player.getLocation(), leftover);
-                delivered = dropped != null && dropped.isValid();
-            } catch (RuntimeException e) {
-                logger.log(Level.WARNING, "矿车 " + cartId + " 的取下溢出掉落抛出异常", e);
-            }
-            if (delivered) {
-                continue;
-            }
-            if (undelivered == null) {
-                undelivered = leftover.clone();
-            } else {
-                undelivered.setAmount(undelivered.getAmount() + leftover.getAmount());
-            }
-        }
-        return undelivered;
-    }
-
-    private static void playBlockSound(Location location, ItemStack block, boolean placing) {
-        SoundGroup sounds = block.getType().createBlockData().getSoundGroup();
-        float volume = (sounds.getVolume() + 1.0F) / 2.0F;
-        float pitch = sounds.getPitch() * 0.8F;
-        location.getWorld().playSound(location, placing ? sounds.getPlaceSound() : sounds.getBreakSound(),
-                SoundCategory.BLOCKS, volume, pitch);
     }
 
     // ---- 矿车移除 ----
@@ -407,65 +364,7 @@ public final class CartManager {
     // ---- 实体转换 ----
 
     <T extends Minecart> T replaceEntity(Minecart old, Class<T> minecartClass, String typeNamespace) {
-        List<Entity> passengers = List.copyOf(old.getPassengers());
-        T replacement = old.getWorld().spawn(old.getLocation(), minecartClass, created -> {
-            created.setVelocity(old.getVelocity());
-            created.setRotation(old.getLocation().getYaw(), old.getLocation().getPitch());
-            created.customName(old.customName());
-            created.setCustomNameVisible(old.isCustomNameVisible());
-            created.setGlowing(old.isGlowing());
-            created.setSilent(old.isSilent());
-            created.setGravity(old.hasGravity());
-            created.setInvulnerable(old.isInvulnerable());
-            created.setPersistent(old.isPersistent());
-            created.setFireTicks(old.getFireTicks());
-            created.setMaxSpeed(old.getMaxSpeed());
-            created.setSlowWhenEmpty(old.isSlowWhenEmpty());
-            created.setFlyingVelocityMod(old.getFlyingVelocityMod());
-            created.setDerailedVelocityMod(old.getDerailedVelocityMod());
-            old.getScoreboardTags().forEach(created::addScoreboardTag);
-            if (created.getType() == EntityType.MINECART) {
-                created.setDisplayBlockData(old.getDisplayBlockData());
-                created.setDisplayBlockOffset(old.getDisplayBlockOffset());
-            }
-        });
-        if (!replacement.isValid()) {
-            throw new IllegalStateException("无法生成 " + minecartClass.getSimpleName() + "（可能被其他插件取消）");
-        }
-        if (!old.isValid()) {
-            replacement.remove();
-            throw new IllegalStateException("生成替换实体时原矿车已被移除");
-        }
-        try {
-            old.getPersistentDataContainer().copyTo(replacement.getPersistentDataContainer(), true);
-            for (Entity passenger : passengers) {
-                if (passenger.isInsideVehicle()) {
-                    passenger.leaveVehicle();
-                }
-                if (!replacement.addPassenger(passenger)) {
-                    throw new IllegalStateException("乘客 " + passenger.getUniqueId() + " 无法换乘（可能被其他插件取消）");
-                }
-            }
-        } catch (RuntimeException e) {
-            for (Entity passenger : passengers) {
-                if (passenger.isInsideVehicle()) {
-                    passenger.leaveVehicle();
-                }
-                if (!old.addPassenger(passenger)) {
-                    plugin.getLogger().warning("乘客 " + passenger.getUniqueId() + " 换乘被拒，已留在原地");
-                    passenger.teleport(old.getLocation());
-                }
-            }
-            CartData.clear(replacement, typeNamespace);
-            replacement.remove();
-            throw e;
-        }
-        CartData.clear(old, typeNamespace);
-        if (old instanceof InventoryHolder holder) {
-            holder.getInventory().clear();
-        }
-        old.remove();
-        return replacement;
+        return MinecartReplacer.replace(old, minecartClass, typeNamespace, plugin.getLogger());
     }
 
     // ---- 世界进入 / 移动 / 乘坐 ----

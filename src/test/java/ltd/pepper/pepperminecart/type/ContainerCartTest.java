@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.bukkit.Material;
+import org.bukkit.event.entity.EntityRemoveEvent;
 import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
@@ -87,6 +88,33 @@ class ContainerCartTest extends TypeTestSupport {
 
         assertTrue(type.canTakeOff(cart, player));
         assertEquals(5, count(BlockItems.contents(type.takeOff(cart)), Material.DIAMOND));
+    }
+
+    @Test
+    void destroyedRegularContainerDropsContentsSeparatelyAndEmptiedBlock() {
+        InMemoryCart cart = barrelCart(new ItemStack(Material.DIAMOND, 5));
+
+        type.onDestroyed(cart, EntityRemoveEvent.Cause.DEATH);
+
+        assertEquals(2, cart.drops.size());
+        assertEquals(5, count(cart.drops.toArray(ItemStack[]::new), Material.DIAMOND));
+        ItemStack droppedBarrel = cart.drops.stream()
+                .filter(item -> item.getType() == Material.BARREL)
+                .findFirst()
+                .orElseThrow();
+        assertTrue(BlockItems.nonEmptyContents(droppedBarrel).isEmpty(), "非潜影盒容器被摧毁时不得掉出带 NBT 库存的方块");
+    }
+
+    @Test
+    void destroyedShulkerBoxDropsWithContentsInside() {
+        InMemoryCart cart = new InMemoryCart(spawnCart(), type,
+                containerWith(Material.SHULKER_BOX, new ItemStack(Material.DIAMOND, 5)));
+
+        type.onDestroyed(cart, EntityRemoveEvent.Cause.DEATH);
+
+        assertEquals(1, cart.drops.size());
+        assertEquals(Material.SHULKER_BOX, cart.drops.get(0).getType());
+        assertEquals(5, count(BlockItems.contents(cart.drops.get(0)), Material.DIAMOND));
     }
 
     @Test
