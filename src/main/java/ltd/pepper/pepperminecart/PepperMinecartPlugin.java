@@ -9,6 +9,12 @@ import ltd.pepper.pepperminecart.config.PluginConfig;
 import ltd.pepper.pepperminecart.cooldown.InteractionCooldown;
 import ltd.pepper.pepperminecart.protection.BukkitEventProtection;
 import ltd.pepper.pepperminecart.type.AnvilCart;
+import ltd.pepper.pepperminecart.type.BellCart;
+import ltd.pepper.pepperminecart.type.CampfireCart;
+import ltd.pepper.pepperminecart.type.ComposterCart;
+import ltd.pepper.pepperminecart.type.EnderChestCart;
+import ltd.pepper.pepperminecart.type.JukeboxCart;
+import ltd.pepper.pepperminecart.type.NoteBlockCart;
 import ltd.pepper.pepperminecart.type.CartType;
 import ltd.pepper.pepperminecart.type.ContainerCart;
 import ltd.pepper.pepperminecart.type.DispenserCart;
@@ -52,7 +58,13 @@ public class PepperMinecartPlugin extends JavaPlugin {
                 new AnvilCart(config),
                 new ContainerCart(),
                 new DispenserCart(config, getLogger()),
-                new VanillaMinecartCart(config, getLogger())
+                new VanillaMinecartCart(config, getLogger()),
+                new EnderChestCart(),
+                new NoteBlockCart(),
+                new BellCart(),
+                new JukeboxCart(),
+                new ComposterCart(),
+                new CampfireCart()
         );
         this.carts = new CartManager(this, config, menus, protection, cooldown, plainBlock, builtinTypes);
 

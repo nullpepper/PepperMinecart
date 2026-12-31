@@ -15,7 +15,8 @@ import org.jetbrains.annotations.Nullable;
  * 封闭的内置矿车类型集合：描述方块放到矿车上之后的行为。
  */
 public sealed interface CartType
-        permits PlainBlockCart, WorkstationCart, AnvilCart, ContainerCart, VanillaMinecartCart {
+        permits PlainBlockCart, WorkstationCart, AnvilCart, ContainerCart, VanillaMinecartCart,
+                EnderChestCart, NoteBlockCart, BellCart, JukeboxCart, ComposterCart, CampfireCart {
 
     NamespacedKey id();
 
@@ -41,6 +42,11 @@ public sealed interface CartType
         if (block != null && !block.isEmpty()) {
             cart.dropItem(block);
         }
+    }
+
+    /** 是否需要接收 {@link #onMove}；返回 {@code false} 的类型在移动热路径上直接零分配早退。 */
+    default boolean handlesMove() {
+        return false;
     }
 
     default void onMove(ManagedCart cart) {

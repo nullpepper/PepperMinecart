@@ -30,4 +30,4 @@
 
 - **持久化状态**全部收敛在矿车实体的 `PersistentDataContainer`（[CartData](src/main/java/ltd/pepper/pepperminecart/cart/CartData.java)）：`pepperminecart:cart-type` 与 `pepperminecart:item`，不维护离线实体表；旧存档里的未知类型 ID 兜底为 [PlainBlockCart](src/main/java/ltd/pepper/pepperminecart/type/PlainBlockCart.java)。
 - **运行期状态**严格限定在三个小表内：`CartManager.interacting` 同步重入集合、`CartMenus.openMenus` 打开界面登记表、`ContainerCart` / `AnvilCart` 活跃会话表（均由 `CartMenus` 的关闭回调驱动清理）。
-- **高频热路径**：`CartMenus.tick()` 在无打开界面时 O(1) 零分配早退；`CartManager.onMove()` 仅对 `DispenserCart` 构造 `ManagedCartImpl`，其余矿车零分配早退。
+- **高频热路径**：`CartMenus.tick()` 在无打开界面时 O(1) 零分配早退；`CartManager.onMove()` 仅对声明 `handlesMove() == true` 的类型（`DispenserCart`、`NoteBlockCart`、`BellCart`、`CampfireCart`）构造 `ManagedCartImpl`，其余矿车零分配早退。

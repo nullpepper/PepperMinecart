@@ -13,7 +13,6 @@ import ltd.pepper.pepperminecart.config.PluginConfig;
 import ltd.pepper.pepperminecart.cooldown.InteractionCooldown;
 import ltd.pepper.pepperminecart.protection.BukkitEventProtection;
 import ltd.pepper.pepperminecart.type.CartType;
-import ltd.pepper.pepperminecart.type.DispenserCart;
 import ltd.pepper.pepperminecart.type.ManagedCart;
 import ltd.pepper.pepperminecart.type.PlainBlockCart;
 import org.bukkit.GameMode;
@@ -45,6 +44,7 @@ public final class CartManager {
     private final List<CartType> allTypes;
     private final Map<NamespacedKey, CartType> typesById = new HashMap<>();
     private final Map<Material, CartType> typesByBlock = new HashMap<>();
+    private final Set<NamespacedKey> moveAwareTypes = new HashSet<>();
 
     /** Bukkit 会在一次交互中同步派发保护、关界面等事件，防止同一辆车嵌套重入。 */
     private final Set<UUID> interacting = new HashSet<>();
@@ -61,6 +61,9 @@ public final class CartManager {
         this.allTypes = List.copyOf(builtinTypes);
         for (CartType type : this.allTypes) {
             typesById.put(type.id(), type);
+            if (type.handlesMove()) {
+                moveAwareTypes.add(type.id());
+            }
             for (Material block : type.blocks()) {
                 typesByBlock.put(block, type);
             }
@@ -377,7 +380,7 @@ public final class CartManager {
     }
 
     void onMove(Minecart minecart) {
-        if (!DispenserCart.ID.equals(CartData.type(minecart))) {
+        if (!moveAwareTypes.contains(CartData.type(minecart))) {
             return;
         }
         ManagedCartImpl cart = find(minecart);

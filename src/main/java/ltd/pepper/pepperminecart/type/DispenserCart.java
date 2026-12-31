@@ -11,9 +11,6 @@ import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Sound;
 import org.bukkit.SoundCategory;
-import org.bukkit.block.Block;
-import org.bukkit.block.BlockFace;
-import org.bukkit.block.data.type.RedstoneRail;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.Minecart;
 import org.bukkit.inventory.Inventory;
@@ -39,25 +36,19 @@ public final class DispenserCart extends ContainerCart {
     }
 
     @Override
+    public boolean handlesMove() {
+        return true;
+    }
+
+    @Override
     public void onMove(ManagedCart cart) {
         Minecart minecart = cart.minecart();
-        if (cart.isCoolingDown(COOLDOWN) || !isOnPoweredActivatorRail(minecart)) {
+        if (cart.isCoolingDown(COOLDOWN) || !ActivatorRails.isPowered(minecart)) {
             return;
         }
         if (dispense(cart)) {
             cart.startCooldown(COOLDOWN, config.dispenserCooldownTicks());
         }
-    }
-
-    private static boolean isOnPoweredActivatorRail(Minecart minecart) {
-        Block block = minecart.getLocation().getBlock();
-        return isPoweredActivatorRail(block) || isPoweredActivatorRail(block.getRelative(BlockFace.DOWN));
-    }
-
-    private static boolean isPoweredActivatorRail(Block block) {
-        return block.getType() == Material.ACTIVATOR_RAIL
-                && block.getBlockData() instanceof RedstoneRail rail
-                && rail.isPowered();
     }
 
     private boolean dispense(ManagedCart cart) {
