@@ -64,7 +64,7 @@ final class ManagedCartImpl implements ManagedCart {
     }
 
     void showBlock(ItemStack blockItem) {
-        BlockData display = type.displayBlock(blockItem);
+        BlockData display = type.displayBlock(this, blockItem);
         if (display != null) {
             minecart.setDisplayBlockData(display);
             minecart.setDisplayBlockOffset(manager.config().displayBlockOffset());

@@ -9,11 +9,13 @@ import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Sound;
 import org.bukkit.SoundCategory;
+import org.bukkit.block.data.BlockData;
 import org.bukkit.block.data.Levelled;
 import org.bukkit.entity.Minecart;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * 堆肥桶矿车：右键喂入可堆肥物品累积层数（0~7，实时同步展示方块高度），
@@ -44,6 +46,15 @@ public final class ComposterCart implements CartType {
     @Override
     public Set<Material> blocks() {
         return Set.of(Material.COMPOSTER);
+    }
+
+    @Override
+    public @Nullable BlockData displayBlock(ManagedCart cart, ItemStack blockItem) {
+        BlockData data = displayBlock(blockItem);
+        if (data instanceof Levelled levelled) {
+            levelled.setLevel(Math.min(levelled.getMaximumLevel(), level(cart.minecart())));
+        }
+        return data;
     }
 
     @Override

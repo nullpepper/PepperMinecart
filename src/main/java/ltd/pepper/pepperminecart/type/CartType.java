@@ -16,7 +16,7 @@ import org.jetbrains.annotations.Nullable;
  */
 public sealed interface CartType
         permits PlainBlockCart, WorkstationCart, AnvilCart, ContainerCart, VanillaMinecartCart,
-                EnderChestCart, NoteBlockCart, BellCart, JukeboxCart, ComposterCart, CampfireCart {
+                EnderChestCart, NoteBlockCart, BellCart, JukeboxCart, ComposterCart, CampfireCart, CakeCart {
 
     NamespacedKey id();
 
@@ -50,6 +50,10 @@ public sealed interface CartType
     }
 
     default void onMove(ManagedCart cart) {
+    }
+
+    default @Nullable BlockData displayBlock(ManagedCart cart, ItemStack blockItem) {
+        return displayBlock(blockItem);
     }
 
     default @Nullable BlockData displayBlock(ItemStack blockItem) {

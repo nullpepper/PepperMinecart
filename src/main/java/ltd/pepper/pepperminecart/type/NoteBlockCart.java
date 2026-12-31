@@ -7,6 +7,9 @@ import org.bukkit.NamespacedKey;
 import org.bukkit.Particle;
 import org.bukkit.Sound;
 import org.bukkit.SoundCategory;
+import org.bukkit.Tag;
+import org.bukkit.block.Block;
+import org.bukkit.block.BlockFace;
 import org.bukkit.entity.Minecart;
 import org.bukkit.entity.Player;
 import org.bukkit.persistence.PersistentDataType;
@@ -62,11 +65,35 @@ public final class NoteBlockCart implements CartType {
     private static void playNote(Minecart minecart, int note) {
         float pitch = (float) Math.pow(2.0, (note - 12) / 12.0);
         Location loc = minecart.getLocation();
-        minecart.getWorld().playSound(loc, Sound.BLOCK_NOTE_BLOCK_HARP, SoundCategory.RECORDS, 3.0F, pitch);
+        Sound instrument = instrumentUnder(loc.getBlock());
+        minecart.getWorld().playSound(loc, instrument, SoundCategory.RECORDS, 3.0F, pitch);
         try {
             minecart.getWorld().spawnParticle(Particle.NOTE, loc.clone().add(0, 1.2, 0), 0, note / 24.0, 0, 0, 1);
         } catch (RuntimeException ignored) {
             // 仅装饰粒子，测试环境或不支持粒子实现时忽略
         }
+    }
+
+    static Sound instrumentUnder(Block railBlock) {
+        Material under = railBlock.getRelative(BlockFace.DOWN).getType();
+        if (Tag.PLANKS.isTagged(under) || Tag.LOGS.isTagged(under)) {
+            return Sound.BLOCK_NOTE_BLOCK_BASS;
+        }
+        if (Tag.SAND.isTagged(under)) {
+            return Sound.BLOCK_NOTE_BLOCK_SNARE;
+        }
+        if (Tag.WOOL.isTagged(under)) {
+            return Sound.BLOCK_NOTE_BLOCK_GUITAR;
+        }
+        return switch (under) {
+            case STONE, COBBLESTONE, DEEPSLATE, OBSIDIAN, NETHERRACK -> Sound.BLOCK_NOTE_BLOCK_BASEDRUM;
+            case GLASS, TINTED_GLASS, SEA_LANTERN -> Sound.BLOCK_NOTE_BLOCK_HAT;
+            case GOLD_BLOCK -> Sound.BLOCK_NOTE_BLOCK_BELL;
+            case CLAY -> Sound.BLOCK_NOTE_BLOCK_FLUTE;
+            case PACKED_ICE, BLUE_ICE -> Sound.BLOCK_NOTE_BLOCK_CHIME;
+            case BONE_BLOCK -> Sound.BLOCK_NOTE_BLOCK_XYLOPHONE;
+            case IRON_BLOCK -> Sound.BLOCK_NOTE_BLOCK_IRON_XYLOPHONE;
+            default -> Sound.BLOCK_NOTE_BLOCK_HARP;
+        };
     }
 }

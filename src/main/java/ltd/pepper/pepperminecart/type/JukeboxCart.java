@@ -110,13 +110,26 @@ public final class JukeboxCart implements CartType {
         minecart.getPersistentDataContainer().remove(DISC_KEY);
     }
 
+    private static final double STOP_SOUND_RADIUS_SQUARED = 96.0 * 96.0;
+
     private static void eject(ManagedCart cart, ItemStack disc, Player player) {
         Minecart minecart = cart.minecart();
+        var leftovers = player.getInventory().addItem(disc.clone());
+        if (!leftovers.isEmpty()) {
+            boolean allDropped = true;
+            for (ItemStack leftover : leftovers.values()) {
+                if (!cart.dropItem(leftover)) {
+                    allDropped = false;
+                }
+            }
+            if (!allDropped) {
+                setDisc(minecart, disc);
+                player.sendMessage("背包已满且无法掉落唱片，已保留在唱片机内");
+                return;
+            }
+        }
         stopMusic(minecart, disc.getType());
         clearDisc(minecart);
-        for (ItemStack leftover : player.getInventory().addItem(disc).values()) {
-            cart.dropItem(leftover);
-        }
     }
 
     private static void stopMusic(Minecart minecart, Material discType) {
@@ -124,7 +137,11 @@ public final class JukeboxCart implements CartType {
         if (soundKey == null) {
             return;
         }
+        var origin = minecart.getLocation();
         for (Player viewer : minecart.getWorld().getPlayers()) {
+            if (viewer.getLocation().distanceSquared(origin) > STOP_SOUND_RADIUS_SQUARED) {
+                continue;
+            }
             try {
                 viewer.stopSound(soundKey, SoundCategory.RECORDS);
             } catch (RuntimeException ignored) {

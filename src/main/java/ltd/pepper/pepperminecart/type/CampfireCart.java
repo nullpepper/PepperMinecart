@@ -1,17 +1,20 @@
 package ltd.pepper.pepperminecart.type;
 
 import java.util.Set;
+import org.bukkit.GameMode;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Particle;
 import org.bukkit.Sound;
 import org.bukkit.SoundCategory;
 import org.bukkit.Tag;
+import org.bukkit.block.data.BlockData;
 import org.bukkit.block.data.Lightable;
 import org.bukkit.entity.Minecart;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * 营火 / 灵魂营火矿车：点燃状态下行驶时冒出炊烟粒子（蒸汽火车头氛围），
@@ -36,6 +39,15 @@ public final class CampfireCart implements CartType {
     }
 
     @Override
+    public @Nullable BlockData displayBlock(ManagedCart cart, ItemStack blockItem) {
+        BlockData data = displayBlock(blockItem);
+        if (data instanceof Lightable lightable) {
+            lightable.setLit(isLit(cart.minecart()));
+        }
+        return data;
+    }
+
+    @Override
     public boolean handlesMove() {
         return true;
     }
@@ -54,6 +66,9 @@ public final class CampfireCart implements CartType {
             return true;
         }
         if (!currentlyLit && (hand.getType() == Material.FLINT_AND_STEEL || hand.getType() == Material.FIRE_CHARGE)) {
+            if (hand.getType() == Material.FIRE_CHARGE && player.getGameMode() != GameMode.CREATIVE) {
+                player.getInventory().setItemInMainHand(hand.getAmount() > 1 ? hand.asQuantity(hand.getAmount() - 1) : null);
+            }
             setLit(minecart, true);
             minecart.getWorld().playSound(minecart.getLocation(), Sound.ITEM_FLINTANDSTEEL_USE, SoundCategory.BLOCKS, 1.0F, 1.0F);
             return true;

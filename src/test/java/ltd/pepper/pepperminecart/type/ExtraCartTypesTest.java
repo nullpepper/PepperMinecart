@@ -132,6 +132,53 @@ class ExtraCartTypesTest extends TypeTestSupport {
         assertTrue(cart.isCoolingDown(new NamespacedKey("pepperminecart", "campfire-smoke-cooldown")));
     }
 
+    @Test
+    void cakeCartFeedsPlayerBlocksTakeOffAfterBiteAndDisappearsOnSeventhSlice() {
+        CakeCart type = new CakeCart();
+        InMemoryCart cart = new InMemoryCart(spawnCart(), type, new ItemStack(Material.CAKE));
+        PlayerMock player = server.addPlayer();
+
+        // 满饥饿度不能吃
+        player.setFoodLevel(20);
+        assertFalse(type.onUse(cart, player));
+        assertTrue(type.canTakeOff(cart, player));
+
+        // 吃第一口：回 2 饥饿，不能再取下，摧毁也不掉落
+        player.setFoodLevel(10);
+        assertTrue(type.onUse(cart, player));
+        assertEquals(12, player.getFoodLevel());
+        assertEquals(1, CakeCart.bites(cart.minecart()));
+        assertFalse(type.canTakeOff(cart, player));
+        assertEquals("蛋糕已经吃过啦，无法取下", player.nextMessage());
+        assertNull(type.takeOff(cart));
+
+        type.onDestroyed(cart, EntityRemoveEvent.Cause.DEATH);
+        assertTrue(cart.drops.isEmpty(), "吃过的蛋糕摧毁不得掉落");
+
+        // 吃满剩余 6 口，第 7 口吃完蛋糕从矿车上消失
+        for (int i = 2; i <= 7; i++) {
+            player.setFoodLevel(10);
+            assertTrue(type.onUse(cart, player));
+        }
+        assertNull(cart.blockItem());
+    }
+
+    @Test
+    void campfireCartConsumesFireChargeWhenRelighting() {
+        CampfireCart type = new CampfireCart();
+        InMemoryCart cart = new InMemoryCart(spawnCart(), type, new ItemStack(Material.CAMPFIRE));
+        PlayerMock player = server.addPlayer();
+
+        player.getInventory().setItemInMainHand(new ItemStack(Material.IRON_SHOVEL));
+        assertTrue(type.onUse(cart, player));
+        assertFalse(CampfireCart.isLit(cart.minecart()));
+
+        player.getInventory().setItemInMainHand(new ItemStack(Material.FIRE_CHARGE, 2));
+        assertTrue(type.onUse(cart, player));
+        assertTrue(CampfireCart.isLit(cart.minecart()));
+        assertEquals(1, player.getInventory().getItemInMainHand().getAmount());
+    }
+
     private void placeActivatorRail(Location location, boolean powered) {
         RedstoneRail rail = (RedstoneRail) Proxy.newProxyInstance(getClass().getClassLoader(),
                 new Class<?>[] {RedstoneRail.class}, (proxy, method, args) -> switch (method.getName()) {
