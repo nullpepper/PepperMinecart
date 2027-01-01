@@ -5,7 +5,6 @@ import java.util.Set;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import ltd.pepper.pepperminecart.config.PluginConfig;
-import org.bukkit.GameRule;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.block.data.BlockData;
@@ -168,8 +167,7 @@ public final class VanillaMinecartCart implements CartType {
         if (cause == EntityRemoveEvent.Cause.EXPLODE) {
             return;
         }
-        if (cause == EntityRemoveEvent.Cause.DEATH && BLOCK_FOR_MINECART.containsKey(minecart.getType())
-                && Boolean.TRUE.equals(minecart.getWorld().getGameRuleValue(GameRule.DO_ENTITY_DROPS))) {
+        if (cause == EntityRemoveEvent.Cause.DEATH && BLOCK_FOR_MINECART.containsKey(minecart.getType())) {
             return;
         }
         if (minecart instanceof InventoryHolder holder) {

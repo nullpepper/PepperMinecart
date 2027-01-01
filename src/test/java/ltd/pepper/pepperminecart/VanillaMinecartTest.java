@@ -112,15 +112,15 @@ class VanillaMinecartTest extends CartTestSupport {
     }
 
     @Test
-    void chestMinecartRemovedWithoutVanillaDropsStillDropsItsChest() {
+    void chestMinecartRespectsDoEntityDropsFalse() {
         StorageMinecart converted = (StorageMinecart) placeOnNewCart(newPlayer(), Material.CHEST);
         converted.getInventory().setItem(0, new ItemStack(Material.DIAMOND, 3));
         world.setGameRule(GameRule.DO_ENTITY_DROPS, false);
 
         removeCart(converted, Cause.DEATH);
 
-        assertEquals(1, droppedItems(Material.CHEST).size());
-        assertEquals(1, droppedItems(Material.DIAMOND).size());
+        assertTrue(droppedItems(Material.CHEST).isEmpty());
+        assertTrue(droppedItems(Material.DIAMOND).isEmpty());
     }
 
     @Test
@@ -155,8 +155,7 @@ class VanillaMinecartTest extends CartTestSupport {
         assertEquals(0, countInInventory(player, Material.CHEST));
 
         liftTheBlockade.run();
-        world.setGameRule(GameRule.DO_ENTITY_DROPS, false);
-        removeCart(cart, Cause.DEATH);
+        removeCart(cart, Cause.DISCARD);
 
         assertEquals(1, droppedItems(Material.CHEST).size());
     }

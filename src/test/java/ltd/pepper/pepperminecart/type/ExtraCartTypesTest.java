@@ -14,7 +14,9 @@ import org.bukkit.NamespacedKey;
 import org.bukkit.block.Block;
 import org.bukkit.block.data.type.RedstoneRail;
 import org.bukkit.event.entity.EntityRemoveEvent;
+import org.bukkit.GameMode;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.Damageable;
 import org.junit.jupiter.api.Test;
 import org.mockbukkit.mockbukkit.entity.PlayerMock;
 
@@ -123,13 +125,22 @@ class ExtraCartTypesTest extends TypeTestSupport {
         player.getInventory().setItemInMainHand(new ItemStack(Material.IRON_SHOVEL));
         assertTrue(type.onUse(cart, player));
         assertFalse(CampfireCart.isLit(cart.minecart()));
+        assertEquals(1, ((Damageable) player.getInventory().getItemInMainHand().getItemMeta()).getDamage());
 
         player.getInventory().setItemInMainHand(new ItemStack(Material.FLINT_AND_STEEL));
         assertTrue(type.onUse(cart, player));
         assertTrue(CampfireCart.isLit(cart.minecart()));
+        assertEquals(1, ((Damageable) player.getInventory().getItemInMainHand().getItemMeta()).getDamage());
 
         type.onMove(cart);
         assertTrue(cart.isCoolingDown(new NamespacedKey("pepperminecart", "campfire-smoke-cooldown")));
+
+        // 创造模式不扣耐久
+        player.setGameMode(GameMode.CREATIVE);
+        player.getInventory().setItemInMainHand(new ItemStack(Material.IRON_SHOVEL));
+        assertTrue(type.onUse(cart, player));
+        assertFalse(CampfireCart.isLit(cart.minecart()));
+        assertEquals(0, ((Damageable) player.getInventory().getItemInMainHand().getItemMeta()).getDamage());
     }
 
     @Test

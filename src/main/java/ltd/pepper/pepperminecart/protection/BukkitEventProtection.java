@@ -10,8 +10,11 @@ import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.entity.Minecart;
 import org.bukkit.entity.Player;
+import org.bukkit.event.Event;
+import org.bukkit.event.block.Action;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.Nullable;
@@ -74,5 +77,20 @@ public final class BukkitEventProtection {
         BlockBreakEvent event = new BlockBreakEvent(location.getBlock(), player);
         player.getServer().getPluginManager().callEvent(event);
         return event.isCancelled();
+    }
+
+    /** 右键使用会修改矿车状态或读写内容物的方块；返回 {@code true} 表示被保护插件拒绝。 */
+    public boolean denyUse(Player player, Location location, @Nullable Minecart cart, Material material) {
+        if (!respectProtection.getAsBoolean()) {
+            return false;
+        }
+        if (player == null || location == null || location.getWorld() == null) {
+            return true;
+        }
+        PlayerInteractEvent event = new PlayerInteractEvent(
+                player, Action.RIGHT_CLICK_BLOCK, ItemStack.empty(), location.getBlock(), BlockFace.UP,
+                EquipmentSlot.HAND);
+        player.getServer().getPluginManager().callEvent(event);
+        return event.useInteractedBlock() == Event.Result.DENY;
     }
 }

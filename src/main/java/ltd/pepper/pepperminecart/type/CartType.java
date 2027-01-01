@@ -29,6 +29,11 @@ public sealed interface CartType
         return false;
     }
 
+    /** 右键使用是否会修改矿车状态或读写内容物，需要经过领地保护校验。 */
+    default boolean requiresUseProtection() {
+        return false;
+    }
+
     default boolean canTakeOff(ManagedCart cart, Player player) {
         return true;
     }

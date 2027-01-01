@@ -58,6 +58,11 @@ public final class ComposterCart implements CartType {
     }
 
     @Override
+    public boolean requiresUseProtection() {
+        return true;
+    }
+
+    @Override
     public boolean onUse(ManagedCart cart, Player player) {
         Minecart minecart = cart.minecart();
         int current = level(minecart);

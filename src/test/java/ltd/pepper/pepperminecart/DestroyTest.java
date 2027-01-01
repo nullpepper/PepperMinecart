@@ -17,7 +17,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 class DestroyTest extends CartTestSupport {
 
     @ParameterizedTest
-    @EnumSource(value = Cause.class, names = {"DEATH", "DISCARD", "PLUGIN", "OUT_OF_WORLD"})
+    @EnumSource(value = Cause.class, names = {"DEATH", "DISCARD", "EXPLODE"})
     void destroyedCartDropsItsBlockExactlyOnce(Cause cause) {
         Minecart cart = placeOnNewCart(newPlayer(), Material.GRINDSTONE);
 
@@ -27,8 +27,8 @@ class DestroyTest extends CartTestSupport {
     }
 
     @ParameterizedTest
-    @EnumSource(value = Cause.class, names = {"UNLOAD", "PLAYER_QUIT"})
-    void cartLeavingTheWorldTemporarilyKeepsItsBlock(Cause cause) {
+    @EnumSource(value = Cause.class, names = {"UNLOAD", "PLAYER_QUIT", "PLUGIN", "OUT_OF_WORLD"})
+    void nonDestructiveRemovalDoesNotDropBlock(Cause cause) {
         Minecart cart = placeOnNewCart(newPlayer(), Material.GRINDSTONE);
 
         removeCart(cart, cause);

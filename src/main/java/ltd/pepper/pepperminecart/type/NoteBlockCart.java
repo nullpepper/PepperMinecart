@@ -40,6 +40,11 @@ public final class NoteBlockCart implements CartType {
     }
 
     @Override
+    public boolean requiresUseProtection() {
+        return true;
+    }
+
+    @Override
     public boolean onUse(ManagedCart cart, Player player) {
         int next = (note(cart.minecart()) + 1) % NOTE_COUNT;
         cart.minecart().getPersistentDataContainer().set(NOTE_KEY, PersistentDataType.INTEGER, next);

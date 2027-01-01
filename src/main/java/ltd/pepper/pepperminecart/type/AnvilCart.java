@@ -1,9 +1,9 @@
 package ltd.pepper.pepperminecart.type;
 
-import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
 import ltd.pepper.pepperminecart.config.PluginConfig;
 import org.bukkit.Bukkit;
@@ -33,8 +33,8 @@ public final class AnvilCart implements CartType, Listener {
     public static final NamespacedKey ID = new NamespacedKey("pepperminecart", "anvil");
 
     private final PluginConfig config;
-    private final Map<UUID, ManagedCart> openAnvils = new HashMap<>();
-    private final Map<UUID, Integer> resultClickTicks = new HashMap<>();
+    private final Map<UUID, ManagedCart> openAnvils = new ConcurrentHashMap<>();
+    private final Map<UUID, Integer> resultClickTicks = new ConcurrentHashMap<>();
 
     public AnvilCart(PluginConfig config) {
         this.config = config;
@@ -48,6 +48,11 @@ public final class AnvilCart implements CartType, Listener {
     @Override
     public Set<Material> blocks() {
         return Set.of(Material.ANVIL, Material.CHIPPED_ANVIL, Material.DAMAGED_ANVIL);
+    }
+
+    @Override
+    public boolean requiresUseProtection() {
+        return true;
     }
 
     @Override

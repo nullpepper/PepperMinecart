@@ -12,7 +12,10 @@ import org.bukkit.block.data.BlockData;
 import org.bukkit.block.data.Lightable;
 import org.bukkit.entity.Minecart;
 import org.bukkit.entity.Player;
+import java.util.concurrent.ThreadLocalRandom;
+import org.bukkit.enchantments.Enchantment;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.Damageable;
 import org.bukkit.persistence.PersistentDataType;
 import org.jetbrains.annotations.Nullable;
 
@@ -53,6 +56,11 @@ public final class CampfireCart implements CartType {
     }
 
     @Override
+    public boolean requiresUseProtection() {
+        return true;
+    }
+
+    @Override
     public boolean onUse(ManagedCart cart, Player player) {
         Minecart minecart = cart.minecart();
         ItemStack hand = player.getInventory().getItemInMainHand();
@@ -61,19 +69,47 @@ public final class CampfireCart implements CartType {
         }
         boolean currentlyLit = isLit(minecart);
         if (currentlyLit && Tag.ITEMS_SHOVELS.isTagged(hand.getType())) {
+            damageToolInMainHand(player, hand);
             setLit(minecart, false);
             minecart.getWorld().playSound(minecart.getLocation(), Sound.BLOCK_FIRE_EXTINGUISH, SoundCategory.BLOCKS, 0.7F, 1.0F);
             return true;
         }
         if (!currentlyLit && (hand.getType() == Material.FLINT_AND_STEEL || hand.getType() == Material.FIRE_CHARGE)) {
-            if (hand.getType() == Material.FIRE_CHARGE && player.getGameMode() != GameMode.CREATIVE) {
-                player.getInventory().setItemInMainHand(hand.getAmount() > 1 ? hand.asQuantity(hand.getAmount() - 1) : null);
+            if (hand.getType() == Material.FIRE_CHARGE) {
+                if (player.getGameMode() != GameMode.CREATIVE) {
+                    player.getInventory().setItemInMainHand(hand.getAmount() > 1 ? hand.asQuantity(hand.getAmount() - 1) : null);
+                }
+            } else {
+                damageToolInMainHand(player, hand);
             }
             setLit(minecart, true);
             minecart.getWorld().playSound(minecart.getLocation(), Sound.ITEM_FLINTANDSTEEL_USE, SoundCategory.BLOCKS, 1.0F, 1.0F);
             return true;
         }
         return false;
+    }
+
+    private static void damageToolInMainHand(Player player, ItemStack hand) {
+        if (player.getGameMode() == GameMode.CREATIVE) {
+            return;
+        }
+        int maxDurability = hand.getType().getMaxDurability();
+        if (maxDurability <= 0 || !(hand.getItemMeta() instanceof Damageable meta) || meta.isUnbreakable()) {
+            return;
+        }
+        int unbreaking = hand.getEnchantmentLevel(Enchantment.UNBREAKING);
+        if (unbreaking > 0 && ThreadLocalRandom.current().nextInt(unbreaking + 1) != 0) {
+            return;
+        }
+        int nextDamage = meta.getDamage() + 1;
+        if (nextDamage >= maxDurability) {
+            player.getInventory().setItemInMainHand(null);
+            player.getWorld().playSound(player.getLocation(), Sound.ENTITY_ITEM_BREAK, SoundCategory.PLAYERS, 1.0F, 1.0F);
+            return;
+        }
+        meta.setDamage(nextDamage);
+        hand.setItemMeta(meta);
+        player.getInventory().setItemInMainHand(hand);
     }
 
     @Override

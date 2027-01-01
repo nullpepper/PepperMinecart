@@ -14,6 +14,7 @@ import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.entity.Minecart;
 import org.bukkit.event.entity.EntityRemoveEvent.Cause;
+import org.bukkit.event.entity.EntityRemoveEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.inventory.InventoryOpenEvent;
 import org.bukkit.event.inventory.InventoryType;
@@ -79,6 +80,7 @@ class CartMenuTest extends CartTestSupport {
         AtomicInteger events = new AtomicInteger();
         listen(InventoryCloseEvent.class, event -> {
             if (event.getInventory() == menu && events.incrementAndGet() == 1) {
+                removeCart(cart, EntityRemoveEvent.Cause.DEATH);
                 cart.remove();
             }
         });
@@ -97,6 +99,7 @@ class CartMenuTest extends CartTestSupport {
         AtomicInteger events = new AtomicInteger();
         listen(InventoryCloseEvent.class, event -> {
             if (event.getInventory() == menu && events.incrementAndGet() == 1) {
+                removeCart(cart, EntityRemoveEvent.Cause.DEATH);
                 cart.remove();
             }
         });
@@ -115,7 +118,10 @@ class CartMenuTest extends CartTestSupport {
         cart = placeOnNewCart(player, Material.STONE);
         PlayerMock other = newPlayer();
         Inventory inventory = server.createInventory(null, InventoryType.CHEST);
-        assertNotNull(managed(cart).openInventory(player, inventory, cart::remove));
+        assertNotNull(managed(cart).openInventory(player, inventory, () -> {
+            removeCart(cart, EntityRemoveEvent.Cause.DEATH);
+            cart.remove();
+        }));
 
         sneakRightClick(other, cart);
 

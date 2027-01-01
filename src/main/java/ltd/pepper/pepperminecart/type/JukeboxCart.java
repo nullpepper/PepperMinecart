@@ -34,6 +34,11 @@ public final class JukeboxCart implements CartType {
     }
 
     @Override
+    public boolean requiresUseProtection() {
+        return true;
+    }
+
+    @Override
     public boolean onUse(ManagedCart cart, Player player) {
         Minecart minecart = cart.minecart();
         ItemStack current = disc(minecart);

@@ -245,6 +245,13 @@ public final class CartManager {
         if (!(minecart instanceof RideableMinecart)) {
             return cart.type().onUse(cart, player);
         }
+        if (cart.type().requiresUseProtection()) {
+            InteractionTarget target = new InteractionTarget(cart);
+            if (protection.denyUse(player, target.location(), minecart, target.material())
+                    || !target.stillMatches(this, cart)) {
+                return true;
+            }
+        }
         if (!cooldown.tryUse(player)) {
             return true;
         }
@@ -340,7 +347,10 @@ public final class CartManager {
             return;
         }
         menus.closeAll(minecart);
-        if (cause == EntityRemoveEvent.Cause.UNLOAD || cause == EntityRemoveEvent.Cause.PLAYER_QUIT) {
+        if (cause == EntityRemoveEvent.Cause.UNLOAD
+                || cause == EntityRemoveEvent.Cause.PLAYER_QUIT
+                || cause == EntityRemoveEvent.Cause.PLUGIN
+                || cause == EntityRemoveEvent.Cause.OUT_OF_WORLD) {
             return;
         }
         cart.type().onDestroyed(cart, cause);

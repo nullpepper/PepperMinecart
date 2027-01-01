@@ -46,6 +46,11 @@ public final class CakeCart implements CartType {
     }
 
     @Override
+    public boolean requiresUseProtection() {
+        return true;
+    }
+
+    @Override
     public boolean onUse(ManagedCart cart, Player player) {
         if (player.getFoodLevel() >= 20 && player.getGameMode() != GameMode.CREATIVE) {
             return false;

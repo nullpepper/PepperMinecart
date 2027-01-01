@@ -1,10 +1,10 @@
 package ltd.pepper.pepperminecart.type;
 
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
@@ -33,7 +33,7 @@ public sealed class ContainerCart implements CartType permits DispenserCart {
 
     private final NamespacedKey id;
     private final Set<Material> blocks;
-    private final Map<UUID, Inventory> openInventories = new HashMap<>();
+    private final Map<UUID, Inventory> openInventories = new ConcurrentHashMap<>();
 
     public ContainerCart() {
         this(ID, defaultBlocks());
@@ -58,6 +58,11 @@ public sealed class ContainerCart implements CartType permits DispenserCart {
     @Override
     public Set<Material> blocks() {
         return blocks;
+    }
+
+    @Override
+    public boolean requiresUseProtection() {
+        return true;
     }
 
     @Override
